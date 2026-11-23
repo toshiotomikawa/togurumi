@@ -550,3 +550,35 @@ test('a refund corrected by hand is left alone', async () => {
   assert.deepEqual((await deliver(refundEvent())).body, { received: true, ignored: true })
   assert.equal(returns.length, 0)
 })
+
+test('competing refund events return stock once, even when the first writer fails', async () => {
+  const { deps, orderStore, deliver } = harness()
+  await deliver(sessionEvent('checkout.session.completed'))
+  let started!: () => void
+  let release!: () => void
+  const writing = new Promise<void>(resolve => { started = resolve })
+  const blocked = new Promise<void>(resolve => { release = resolve })
+  let calls = 0
+  deps.returnStock = async () => {
+    calls += 1
+    if (calls === 1) {
+      started()
+      await blocked
+      throw new Error('sheet unavailable')
+    }
+    return true
+  }
+  const first = deliver(refundEvent({}, 'evt_refund_race_first'))
+  await writing
+  const second = deliver(refundEvent({}, 'evt_refund_race_second'))
+  await new Promise<void>(resolve => setImmediate(resolve))
+  assert.equal(calls, 1)
+  release()
+  assert.equal((await first).status, 500)
+  const secondStatus = (await second).status
+  const retried = await deliver(refundEvent({}, 'evt_refund_race_first'))
+  assert.equal(retried.status, 200)
+  assert.equal(secondStatus, 200)
+  assert.equal(calls, 2, 'one failed write and one successful return')
+  assert.equal((await orderStore.getOrder('cs_test_order1'))?.status, 'refunded')
+})

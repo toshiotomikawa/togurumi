@@ -87,7 +87,9 @@ Sem as variáveis, a solicitação aparece só na lista; nada quebra.
 
 1. Abrir **Payments** no painel da Stripe e localizar o pagamento pelo id da
    Checkout Session ou pelo e-mail do cliente.
-2. Reembolsar o valor combinado (**Refund**).
+2. Reembolsar o valor combinado (**Refund**). O reembolso total devolve o
+   estoque à planilha sozinho; não some à mão, exceto nos casos de
+   [Pagamentos com Stripe](stripe.md#reembolsos).
 3. Voltar em `/admin/refunds` e marcar a solicitação como aprovada ou recusada.
 
 ## Testes

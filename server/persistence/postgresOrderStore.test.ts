@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import type { PoolClient } from 'pg'
 import { localOrderStore, type OrderInput } from '../orders.js'
+import { handleStripeWebhook, type StripeWebhookDependencies } from '../stripeWebhook.js'
 import { createRuntimeOrderStore } from './orderStore.js'
 import { runMigrations } from './postgres.js'
 import { PostgresOrderStore } from './postgresOrderStore.js'
@@ -210,6 +211,55 @@ test('paid orders still work before the refund migration is applied', async () =
     await store.markStockApplied('cs_test_pg')
     const later = Date.now() + 60_000
     assert.equal((await store.reserveStock('res_new', [{ slug: 'urso-mochi', quantity: 1 }], { 'urso-mochi': 1 }, later)).ok, true)
+  } finally {
+    await db.close()
+  }
+})
+
+test('the webhook refunds a Postgres order once, across a failed sheet write', async () => {
+  const { db, store } = await createTestStore()
+  try {
+    const session = {
+      id: 'cs_test_pg',
+      object: 'checkout.session',
+      payment_status: 'paid',
+      amount_total: 17980,
+      payment_intent: 'pi_pg',
+      metadata: { source: 'togurumi-shop', reservation_id: 'res_pg' },
+    }
+    let failReturn = true
+    let returned = 0
+    let deducted = 0
+    const deps = {
+      webhookSecret: 'whsec_test_placeholder_for_unit_tests',
+      constructEvent: (payload: Buffer) => JSON.parse(payload.toString()),
+      listLineItems: async () => baseOrder.items,
+      orderStore: store,
+      applyStock: async (_slug: string, quantity: number) => {
+        deducted += quantity
+        return null
+      },
+      findCheckoutSession: async () => session,
+      returnStock: async (_slug: string, quantity: number) => {
+        if (failReturn) throw new Error('sheet unavailable')
+        returned += quantity
+        return true
+      },
+    } as unknown as StripeWebhookDependencies
+    const deliver = (id: string, type: string, object: object) => (
+      handleStripeWebhook(deps, Buffer.from(JSON.stringify({ id, type, data: { object } })), 'signed')
+    )
+    const charge = { object: 'charge', refunded: true, payment_intent: 'pi_pg' }
+
+    assert.equal((await deliver('evt_paid', 'checkout.session.completed', session)).body.status, 'paid')
+    assert.equal((await deliver('evt_refund', 'charge.refunded', charge)).status, 500)
+    assert.equal((await store.getOrder('cs_test_pg'))?.status, 'paid')
+    failReturn = false
+    assert.equal((await deliver('evt_refund', 'charge.refunded', charge)).body.status, 'refunded')
+    assert.equal((await deliver('evt_refund_again', 'charge.refunded', charge)).body.status, 'refunded')
+    assert.equal((await deliver('evt_paid_again', 'checkout.session.completed', session)).body.status, 'refunded')
+    assert.equal(deducted, 2)
+    assert.equal(returned, 2)
   } finally {
     await db.close()
   }
