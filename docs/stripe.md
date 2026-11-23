@@ -40,6 +40,10 @@ pagamento pelo webhook `POST /api/stripe/webhook`.
    - `checkout.session.async_payment_failed`: marca `failed` e **libera a
      reserva**;
    - `checkout.session.expired`: o cliente não pagou; **libera a reserva**;
+   - `charge.refunded`: só o reembolso **total** conta. Acha a Checkout Session
+     pelo pagamento, devolve à planilha o que a venda baixou, **uma única vez
+     por produto** (`order_stock_items.returned_at`), e marca o pedido como
+     `refunded`, que é definitivo;
    - quando o pedido fica `paid`, baixa o estoque na planilha **produto por
      produto, uma única vez cada** (tabela `order_stock_items`). Se a
      planilha falhar no meio de um pedido com vários produtos, o reenvio do
@@ -101,6 +105,7 @@ O comando aplica só as migrações que ainda não rodaram (o mesmo acontece em
      - `checkout.session.async_payment_succeeded`
      - `checkout.session.async_payment_failed`
      - `checkout.session.expired`
+     - `charge.refunded`
    - Salve e copie o **segredo de assinatura** (`whsec_…`).
 4. Repita o passo 3 em modo de teste se quiser testar em um deploy de Preview
    (cada endpoint tem um segredo diferente).
@@ -130,7 +135,7 @@ variáveis passem a valer.
 3. Encaminhe os webhooks para a API local (porta `API_PORT`, padrão 8788):
 
    ```bash
-   stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired --forward-to localhost:8788/api/stripe/webhook
+   stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired,charge.refunded --forward-to localhost:8788/api/stripe/webhook
    ```
 
    O comando mostra um segredo `whsec_…`: coloque-o em `STRIPE_WEBHOOK_SECRET`
@@ -162,6 +167,9 @@ variáveis passem a valer.
 
    O evento `checkout.session.expired` deve receber `200` e as unidades
    voltam a ficar disponíveis para outro checkout.
+9. Para testar o reembolso, reembolse o pagamento inteiro no painel de teste.
+   O evento `charge.refunded` deve receber `200`, o pedido fica `refunded` e o
+   `ESTOQUE` volta.
 
 Testes automatizados (sem rede e sem chaves reais):
 
@@ -196,6 +204,24 @@ npm run test:checkout
   por outros clientes só são descontadas na hora de finalizar a compra.
 
 
+## Reembolsos
+
+- Aplique a migração `0006_order_refunds.sql` **antes** de incluir
+  `charge.refunded` no endpoint. Sem ela o resto do checkout segue funcionando,
+  mas o reembolso recebe 500.
+- Reembolso parcial não muda o pedido nem o estoque; se uma peça voltar,
+  ajuste o `ESTOQUE` à mão. Parciais que somam o total contam como total.
+- Todo reembolso total devolve o estoque, qualquer que seja o motivo. Se a peça
+  não voltou (extraviada ou danificada), corrija o `ESTOQUE` à mão.
+- Uma venda que passou do estoque só devolve o que foi de fato baixado. Produto
+  que saiu da planilha não é devolvido: fica com `returned_at` nulo e um aviso
+  no log.
+- Se o reembolso chegar antes do pagamento ser processado, o webhook responde
+  500 e o Stripe reenvia.
+- Um pedido já corrigido à mão (`failed` com estoque baixado) é ignorado.
+- Reembolso que falha depois (`refund.failed`) não reabre o pedido: o dinheiro
+  volta para a conta Stripe e é preciso devolvê-lo ao cliente por outro meio.
+
 ## Proteções da auditoria de lançamento
 
 - Produção exige `DATABASE_URL`; o adaptador de pedidos nunca usa memória nesse ambiente.
@@ -208,8 +234,8 @@ npm run test:checkout
   quando a atualização da planilha termina e a transação confirma. Outro webhook espera;
   `stock_applied` e liberação da reserva só ocorrem depois de todos os itens concluídos.
 - `/api/checkout/status` limita a 60 consultas por minuto por IP antes de consultar Stripe.
-- Antes de cadastrar as chaves, verificar `schema_migrations`: `0002_orders.sql` e
-  `0003_stock_reservations.sql` precisam estar aplicadas em produção.
+- Antes de cadastrar as chaves, verificar `schema_migrations`: `0002_orders.sql`,
+  `0003_stock_reservations.sql`, `0005_orders_shipping.sql` e `0006_order_refunds.sql` precisam estar aplicadas em produção.
 
 Limites conhecidos: a escrita no Google Sheets não participa da transação Postgres.
 Se a função morrer depois de gravar na planilha e antes do COMMIT, é preciso reconciliar

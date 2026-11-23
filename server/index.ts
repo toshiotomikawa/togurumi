@@ -32,7 +32,7 @@ import { createRuntimeReviewStore } from './persistence/reviewStore.js'
 import { createRuntimeContentStores } from './persistence/contentStores.js'
 import { createRuntimeJournalStore } from './persistence/journalStore.js'
 import { SheetsError, appendSheetRow, getSheetTab, updateSheetRange } from './sheets.js'
-import { decrementProductStock, getProductImageTargets, getShopProducts, getShopShipping, readShopStock, setProductImage } from './shop.js'
+import { decrementProductStock, getProductImageTargets, getShopProducts, getShopShipping, readShopStock, returnProductStock, setProductImage } from './shop.js'
 import {
   CHECKOUT_SESSION_TTL_SECONDS,
   CHECKOUT_SOURCE,
@@ -49,7 +49,7 @@ import type { RefundRequestInput } from './refunds.js'
 import type { OrderRecord } from './orders.js'
 import { refundNotificationConfig, sendRefundNotification } from './refundNotify.js'
 import { ShippingError, quoteShipping, shippingConfig, verifyQuoteToken } from './shipping.js'
-import { getStripe, listCheckoutOrderItems, publicSiteUrl, stripeEnabled, stripeWebhookSecret } from './stripe.js'
+import { findCheckoutSession, getStripe, listCheckoutOrderItems, publicSiteUrl, stripeEnabled, stripeWebhookSecret } from './stripe.js'
 import { handleStripeWebhook } from './stripeWebhook.js'
 import { createRuntimeUserStore } from './persistence/userStore.js'
 import type { UserRecord } from './store.js'
@@ -102,6 +102,8 @@ app.post('/api/stripe/webhook', express.raw({ type: () => true, limit: '1mb' }),
       listLineItems: listCheckoutOrderItems,
       orderStore,
       applyStock: (slug, quantity) => decrementProductStock(slug, quantity),
+      findCheckoutSession,
+      returnStock: (slug, quantity) => returnProductStock(slug, quantity),
       logger: console,
     },
     req.body,

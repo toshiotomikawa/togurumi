@@ -29,6 +29,12 @@ export function getStripe(): Stripe {
   return client
 }
 
+/** A Charge carries no Checkout metadata, so refunds find their session through the payment. */
+export async function findCheckoutSession(paymentIntentId: string): Promise<Stripe.Checkout.Session | null> {
+  const sessions = await getStripe().checkout.sessions.list({ payment_intent: paymentIntentId, limit: 1 })
+  return sessions.data[0] ?? null
+}
+
 export async function listCheckoutOrderItems(sessionId: string): Promise<OrderItem[]> {
   const lineItems = await getStripe().checkout.sessions
     .listLineItems(sessionId, { limit: 100, expand: ['data.price.product'] })

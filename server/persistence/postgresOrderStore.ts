@@ -1,5 +1,6 @@
 import type { Pool, PoolClient, QueryResultRow } from 'pg'
 import type {
+  DeductedStockItem,
   OrderInput,
   OrderRecord,
   OrderStatus,
@@ -93,7 +94,7 @@ export class PostgresOrderStore implements OrderStore {
   }
 
   async upsertOrder(input: OrderInput): Promise<OrderRecord> {
-    // Status rules mirror mergeOrderStatus(): paid is final, failed ignores a late pending.
+    // Status rules mirror mergeOrderStatus(): paid and refunded are final, failed ignores a late pending.
     const result = await this.db.query<OrderRow>(
       `INSERT INTO orders
          (session_id, status, amount_total, currency, payment_intent_id, customer_email,
@@ -102,7 +103,7 @@ export class PostgresOrderStore implements OrderStore {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13::jsonb)
        ON CONFLICT (session_id) DO UPDATE SET
          status = CASE
-           WHEN orders.status = 'paid' THEN 'paid'
+           WHEN orders.status IN ('paid', 'refunded') THEN orders.status
            WHEN orders.status = 'failed' AND EXCLUDED.status = 'pending' THEN 'failed'
            ELSE EXCLUDED.status
          END,
@@ -228,6 +229,40 @@ export class PostgresOrderStore implements OrderStore {
 
   async markStockApplied(sessionId: string): Promise<void> {
     await this.db.query('UPDATE orders SET stock_applied = true, updated_at = now() WHERE session_id = $1', [sessionId])
+  }
+
+  async listUnreturnedStock(sessionId: string): Promise<DeductedStockItem[]> {
+    const result = await this.db.query<{ reservation_id: string; slug: string; quantity: number }>(
+      `SELECT reservation_id, slug, quantity FROM order_stock_items
+       WHERE session_id = $1 AND returned_at IS NULL ORDER BY slug`,
+      [sessionId],
+    )
+    return result.rows.map((row) => ({
+      reservationId: row.reservation_id,
+      slug: row.slug,
+      quantity: Number(row.quantity),
+    }))
+  }
+
+  async claimStockReturn(reservationId: string, slug: string): Promise<boolean> {
+    const result = await this.db.query(
+      `UPDATE order_stock_items SET returned_at = now()
+       WHERE reservation_id = $1 AND slug = $2 AND returned_at IS NULL
+       RETURNING slug`,
+      [reservationId, slug],
+    )
+    return result.rows.length > 0
+  }
+
+  async releaseStockReturn(reservationId: string, slug: string): Promise<void> {
+    await this.db.query(
+      'UPDATE order_stock_items SET returned_at = NULL WHERE reservation_id = $1 AND slug = $2',
+      [reservationId, slug],
+    )
+  }
+
+  async markRefunded(sessionId: string): Promise<void> {
+    await this.db.query("UPDATE orders SET status = 'refunded', updated_at = now() WHERE session_id = $1", [sessionId])
   }
 
   async getOrder(sessionId: string): Promise<OrderRecord | null> {

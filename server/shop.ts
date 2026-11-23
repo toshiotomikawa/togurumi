@@ -200,35 +200,50 @@ const sheetStockAccess: StockSheetAccess = {
 const STOCK_UPDATE_ATTEMPTS = 3
 
 /**
- * Subtracts a sold quantity from one product's ESTOQUE. The write is guarded by
- * the value just read, so a concurrent edit makes the update retry instead of
- * overwriting it. Stock never goes below zero; a shortfall is returned so the
- * order can be reviewed by hand.
+ * Adds `change` to one product's ESTOQUE, never going below zero. The write is
+ * guarded by the value just read, so a concurrent edit makes the update retry
+ * instead of overwriting it. Returns the stock before the change, or null when
+ * the product is not in the sheet.
  */
-export async function decrementProductStock(
-  slug: string,
-  requested: number,
-  access: StockSheetAccess = sheetStockAccess,
-): Promise<StockIssue | null> {
+async function changeProductStock(slug: string, change: number, access: StockSheetAccess): Promise<number | null> {
   for (let attempt = 1; ; attempt += 1) {
     const rows = await access.getRows()
     const index = rows.findIndex((row) => row['MODELO'] && slugifyProductName(row['MODELO']) === slug)
-    if (index < 0) return { slug, requested, available: 0 }
+    if (index < 0) return null
 
     const row = rows[index]
     const currentValue = row['ESTOQUE'] ?? ''
     const available = Math.max(0, Math.floor(Number(currentValue) || 0))
 
     try {
-      await access.updateCell(index + 2, 'ESTOQUE', String(Math.max(0, available - requested)), [
+      await access.updateCell(index + 2, 'ESTOQUE', String(Math.max(0, available + change)), [
         { header: 'MODELO', value: row['MODELO'] },
         { header: 'ESTOQUE', value: currentValue },
       ])
-      return available < requested ? { slug, requested, available } : null
+      return available
     } catch (err) {
       if (!(err instanceof SheetsError) || err.code !== 'row_changed' || attempt >= STOCK_UPDATE_ATTEMPTS) throw err
     }
   }
+}
+
+/** Subtracts a sold quantity; a shortfall is returned so the order can be reviewed by hand. */
+export async function decrementProductStock(
+  slug: string,
+  requested: number,
+  access: StockSheetAccess = sheetStockAccess,
+): Promise<StockIssue | null> {
+  const available = (await changeProductStock(slug, -requested, access)) ?? 0
+  return available < requested ? { slug, requested, available } : null
+}
+
+/** Puts a refunded quantity back; false when the product is no longer in the sheet. */
+export async function returnProductStock(
+  slug: string,
+  quantity: number,
+  access: StockSheetAccess = sheetStockAccess,
+): Promise<boolean> {
+  return (await changeProductStock(slug, quantity, access)) !== null
 }
 
 /** Current ESTOQUE per product slug, read fresh from the sheet. */

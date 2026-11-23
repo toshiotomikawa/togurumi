@@ -50,14 +50,51 @@ function sessionEvent(
   }
 }
 
+function refundEvent(
+  overrides: Record<string, unknown> = {},
+  eventId = `evt_${Math.random().toString(36).slice(2)}`,
+) {
+  return {
+    id: eventId,
+    object: 'event',
+    type: 'charge.refunded',
+    api_version: '2026-08-26.dahlia',
+    created: 1_700_000_100,
+    livemode: false,
+    pending_webhooks: 1,
+    request: { id: null, idempotency_key: null },
+    data: {
+      object: {
+        id: 'ch_test_1',
+        object: 'charge',
+        amount: 17980,
+        amount_refunded: 17980,
+        refunded: true,
+        payment_intent: 'pi_test_1',
+        metadata: {},
+        ...overrides,
+      },
+    },
+  }
+}
+
 function sign(payload: string, secret = WEBHOOK_SECRET) {
   return Stripe.webhooks.generateTestHeaderString({ payload, secret })
 }
 
-function harness(options: { failStock?: number; failOn?: string; items?: OrderItem[] } = {}) {
+function harness(options: {
+  failStock?: number
+  failOn?: string
+  items?: OrderItem[]
+  issues?: StockIssue[]
+  failReturn?: string
+  missing?: string
+} = {}) {
   const orderStore = new LocalOrderStore()
   const stockCalls: { slug: string; quantity: number }[] = []
+  const returns: { slug: string; quantity: number }[] = []
   let failures = options.failStock ?? 0
+  let failReturn = options.failReturn
   const items = options.items ?? ITEMS
   const deps: StripeWebhookDependencies = {
     webhookSecret: WEBHOOK_SECRET,
@@ -70,7 +107,19 @@ function harness(options: { failStock?: number; failOn?: string; items?: OrderIt
         throw new Error('sheet unavailable')
       }
       stockCalls.push({ slug, quantity })
-      return null
+      return options.issues?.find((issue) => issue.slug === slug) ?? null
+    },
+    findCheckoutSession: async (paymentIntentId) => (
+      paymentIntentId === 'pi_test_1' ? sessionEvent('').data.object as unknown as Stripe.Checkout.Session : null
+    ),
+    returnStock: async (slug, quantity) => {
+      if (slug === options.missing) return false
+      if (slug === failReturn) {
+        failReturn = undefined
+        throw new Error('sheet unavailable')
+      }
+      returns.push({ slug, quantity })
+      return true
     },
     logger: { warn: () => undefined, error: () => undefined },
   }
@@ -80,7 +129,7 @@ function harness(options: { failStock?: number; failOn?: string; items?: OrderIt
     return handleStripeWebhook(deps, Buffer.from(payload), signature ?? sign(payload))
   }
 
-  return { deps, orderStore, stockCalls, deliver }
+  return { deps, orderStore, stockCalls, returns, deliver }
 }
 
 test('requests without a valid signature are rejected and change nothing', async () => {
@@ -385,4 +434,119 @@ test('checkout status has an IP rate limit before contacting Stripe', async () =
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
   }
+})
+
+test('a refunded Pix order returns its stock once and stays refunded', async () => {
+  const { orderStore, stockCalls, returns, deliver } = harness()
+  await deliver(sessionEvent('checkout.session.completed', { payment_status: 'unpaid', payment_intent: null }))
+  await deliver(sessionEvent('checkout.session.async_payment_succeeded'))
+
+  const refund = refundEvent({}, 'evt_refund')
+  assert.deepEqual(await deliver(refund), { status: 200, body: { received: true, status: 'refunded' } })
+  assert.deepEqual(returns, [{ slug: 'urso-mochi', quantity: 2 }])
+  assert.equal((await orderStore.getOrder('cs_test_order1'))?.status, 'refunded')
+
+  assert.equal((await deliver(refund)).body.duplicate, true)
+  assert.equal((await deliver(refundEvent())).body.status, 'refunded')
+  assert.equal(returns.length, 1, 'another refund event never returns stock again')
+
+  await deliver(sessionEvent('checkout.session.async_payment_succeeded'))
+  await deliver(sessionEvent('checkout.session.async_payment_failed'))
+  assert.equal((await orderStore.getOrder('cs_test_order1'))?.status, 'refunded')
+  assert.equal(stockCalls.length, 1, 'a late payment event never deducts a refunded order')
+})
+
+test('a partial refund changes nothing until the charge is fully refunded', async () => {
+  const { orderStore, returns, deliver } = harness()
+  await deliver(sessionEvent('checkout.session.completed'))
+
+  const partial = refundEvent({ amount_refunded: 5000, refunded: false })
+  assert.deepEqual((await deliver(partial)).body, { received: true, ignored: true })
+  assert.equal((await orderStore.getOrder('cs_test_order1'))?.status, 'paid')
+  assert.equal(returns.length, 0)
+
+  assert.equal((await deliver(refundEvent())).body.status, 'refunded')
+  assert.deepEqual(returns, [{ slug: 'urso-mochi', quantity: 2 }])
+})
+
+test('refunds of payments from other integrations are acknowledged and ignored', async () => {
+  const { deps, orderStore, returns, deliver } = harness()
+  await deliver(sessionEvent('checkout.session.completed'))
+  const ignored = { received: true, ignored: true }
+
+  assert.deepEqual((await deliver(refundEvent({ payment_intent: 'pi_other' }))).body, ignored)
+  assert.deepEqual((await deliver(refundEvent({ payment_intent: null }))).body, ignored)
+  deps.findCheckoutSession = async () => sessionEvent('', { metadata: {} }).data.object as unknown as Stripe.Checkout.Session
+  assert.deepEqual((await deliver(refundEvent())).body, ignored)
+  assert.equal(returns.length, 0)
+  assert.equal((await orderStore.getOrder('cs_test_order1'))?.status, 'paid')
+})
+
+test('a refund that arrives before its payment is retried until stock was applied', async () => {
+  const { orderStore, returns, deliver } = harness({ failStock: 1 })
+  const payment = sessionEvent('checkout.session.completed', {}, 'evt_late_payment')
+  const refund = refundEvent({}, 'evt_early_refund')
+
+  assert.equal((await deliver(refund)).status, 500, 'no order yet')
+  assert.equal((await deliver(payment)).status, 500)
+  assert.equal((await deliver(refund)).status, 500, 'the order exists but its stock was not deducted')
+  assert.equal(returns.length, 0)
+
+  assert.equal((await deliver(payment)).status, 200)
+  assert.equal((await deliver(refund)).status, 200)
+  assert.deepEqual(returns, [{ slug: 'urso-mochi', quantity: 2 }])
+  assert.equal((await orderStore.getOrder('cs_test_order1'))?.status, 'refunded')
+})
+
+test('a refund redelivered after a partial failure returns only the missing products', async () => {
+  const items: OrderItem[] = [
+    ...ITEMS,
+    { slug: 'polvo-ollie', name: 'Polvo Ollie', color: '', quantity: 1, unitAmount: 12000 },
+    { slug: 'urso-mochi', name: 'Urso Mochi (Azul)', color: 'Azul', quantity: 1, unitAmount: 8990 },
+  ]
+  const { orderStore, returns, deliver } = harness({ items, failReturn: 'polvo-ollie' })
+  await deliver(sessionEvent('checkout.session.completed'))
+  const refund = refundEvent({}, 'evt_partial_return')
+
+  assert.equal((await deliver(refund)).status, 500)
+  assert.deepEqual(returns, [{ slug: 'urso-mochi', quantity: 3 }])
+  assert.equal((await orderStore.getOrder('cs_test_order1'))?.status, 'paid')
+
+  assert.equal((await deliver(refund)).status, 200)
+  assert.deepEqual(returns, [{ slug: 'urso-mochi', quantity: 3 }, { slug: 'polvo-ollie', quantity: 1 }])
+  assert.equal((await orderStore.getOrder('cs_test_order1'))?.status, 'refunded')
+})
+
+test('a refund returns only what the sale took from the sheet', async () => {
+  const items: OrderItem[] = [
+    ...ITEMS,
+    { slug: 'polvo-ollie', name: 'Polvo Ollie', color: '', quantity: 1, unitAmount: 12000 },
+    { slug: 'dragao', name: 'Dragao', color: '', quantity: 1, unitAmount: 12000 },
+  ]
+  const { orderStore, returns, deliver } = harness({
+    items,
+    issues: [
+      { slug: 'urso-mochi', requested: 2, available: 1 },
+      { slug: 'polvo-ollie', requested: 1, available: 0 },
+    ],
+    missing: 'dragao',
+  })
+  await deliver(sessionEvent('checkout.session.completed'))
+
+  assert.equal((await deliver(refundEvent())).body.status, 'refunded', 'a product gone from the sheet does not block the refund')
+  assert.deepEqual(returns, [{ slug: 'urso-mochi', quantity: 1 }])
+  assert.deepEqual((await orderStore.listUnreturnedStock('cs_test_order1')).map((item) => item.slug), ['dragao'])
+})
+
+test('a refund corrected by hand is left alone', async () => {
+  const { deps, orderStore, returns, deliver } = harness()
+  await deliver(sessionEvent('checkout.session.completed'))
+  const order = await orderStore.getOrder('cs_test_order1')
+  assert.ok(order)
+  deps.orderStore = Object.assign(Object.create(orderStore) as LocalOrderStore, {
+    getOrder: async () => ({ ...order, status: 'failed' as const }),
+  })
+
+  assert.deepEqual((await deliver(refundEvent())).body, { received: true, ignored: true })
+  assert.equal(returns.length, 0)
 })

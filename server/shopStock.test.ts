@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { SheetsError } from './sheets.js'
-import { decrementShopStock, setProductImage } from './shop.js'
+import { decrementShopStock, returnProductStock, setProductImage } from './shop.js'
 
 function fakeSheet(rows: Record<string, string>[], options: { conflicts?: number } = {}) {
   let conflicts = options.conflicts ?? 0
@@ -90,4 +90,12 @@ test('a product image is refused when the row now holds another product', async 
     setProductImage(2, 'Boba Tea', 'Rosa', 'https://ik.imagekit.io/x/a.png', sheet.access),
     (err: unknown) => err instanceof SheetsError && err.code === 'row_changed',
   )
+})
+
+test('refunded quantities are added back, retrying a concurrent sheet edit', async () => {
+  const sheet = fakeSheet([{ MODELO: 'Urso Mochi', ESTOQUE: '1' }, { MODELO: 'Polvo Ollie', ESTOQUE: '' }], { conflicts: 1 })
+  assert.equal(await returnProductStock('urso-mochi', 2, sheet.access), true)
+  assert.equal(await returnProductStock('polvo-ollie', 1, sheet.access), true)
+  assert.equal(await returnProductStock('dragao', 1, sheet.access), false)
+  assert.deepEqual(sheet.rows.map((row) => row.ESTOQUE), ['3', '1'])
 })

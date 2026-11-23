@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
-export type OrderStatus = 'pending' | 'paid' | 'failed'
+export type OrderStatus = 'pending' | 'paid' | 'failed' | 'refunded'
 
 export type OrderItem = {
   slug: string
@@ -15,6 +15,12 @@ export type StockIssue = {
   slug: string
   requested: number
   available: number
+}
+
+export type DeductedStockItem = {
+  reservationId: string
+  slug: string
+  quantity: number
 }
 
 export type ReservationResult =
@@ -89,15 +95,22 @@ export interface OrderStore {
   recordStockIssues(sessionId: string, issues: StockIssue[]): Promise<void>
   /** Marks every item of the order as deducted. */
   markStockApplied(sessionId: string): Promise<void>
+  /** Deductions of the order that a refund has not returned yet. */
+  listUnreturnedStock(sessionId: string): Promise<DeductedStockItem[]>
+  /** Claims the return of one deducted product; false when it was already returned. */
+  claimStockReturn(reservationId: string, slug: string): Promise<boolean>
+  /** Undoes claimStockReturn when the sheet was not updated. */
+  releaseStockReturn(reservationId: string, slug: string): Promise<void>
+  markRefunded(sessionId: string): Promise<void>
   getOrder(sessionId: string): Promise<OrderRecord | null>
 }
 
 /**
- * Stripe may deliver events out of order. A paid order never goes back to
- * pending or failed; everything else follows the newest event.
+ * Stripe may deliver events out of order. A refunded order stays refunded and a
+ * paid order never goes back to pending or failed; everything else follows the newest event.
  */
 export function mergeOrderStatus(current: OrderStatus | undefined, incoming: OrderStatus): OrderStatus {
-  if (current === 'paid') return 'paid'
+  if (current === 'paid' || current === 'refunded') return current
   if (current === 'failed' && incoming === 'pending') return 'failed'
   return incoming
 }
@@ -114,7 +127,7 @@ type OrderDatabase = {
   events: Record<string, { type: string; receivedAt: number }>
   orders: Record<string, OrderRecord>
   reservations: Record<string, Reservation>
-  stockItems: Record<string, { sessionId: string; quantity: number; appliedAt: number }>
+  stockItems: Record<string, { sessionId: string; quantity: number; appliedAt: number; returnedAt?: number }>
 }
 
 function itemKey(reservationId: string, slug: string) {
@@ -281,6 +294,42 @@ export class LocalOrderStore implements OrderStore {
       const order = db.orders[sessionId]
       if (!order) return
       order.stockApplied = true
+      order.updatedAt = this.now()
+      await this.persist(db)
+    })
+  }
+
+  listUnreturnedStock(sessionId: string) {
+    return this.serialize((db) => Object.entries(db.stockItems)
+      .filter(([, item]) => item.sessionId === sessionId && !item.returnedAt)
+      .map(([key, item]): DeductedStockItem => {
+        const [reservationId, slug] = key.split('\u0000')
+        return { reservationId, slug, quantity: item.quantity }
+      }))
+  }
+
+  claimStockReturn(reservationId: string, slug: string) {
+    return this.serialize(async (db) => {
+      const item = db.stockItems[itemKey(reservationId, slug)]
+      if (!item || item.returnedAt) return false
+      item.returnedAt = this.now()
+      await this.persist(db)
+      return true
+    })
+  }
+
+  releaseStockReturn(reservationId: string, slug: string) {
+    return this.serialize(async (db) => {
+      delete db.stockItems[itemKey(reservationId, slug)]?.returnedAt
+      await this.persist(db)
+    })
+  }
+
+  markRefunded(sessionId: string) {
+    return this.serialize(async (db) => {
+      const order = db.orders[sessionId]
+      if (!order) return
+      order.status = 'refunded'
       order.updatedAt = this.now()
       await this.persist(db)
     })

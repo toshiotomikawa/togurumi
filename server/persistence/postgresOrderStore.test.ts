@@ -159,3 +159,58 @@ test('stock claims only become durable after the locked operation succeeds', asy
     await db.close()
   }
 })
+
+test('a refunded order is final and each deduction is returned once', async () => {
+  const { db, store } = await createTestStore()
+  try {
+    await store.upsertOrder({ ...baseOrder, status: 'paid' })
+    await store.claimStockItem('res_refund', 'cs_test_pg', 'urso-mochi', 2)
+    await store.claimStockItem('res_refund', 'cs_test_pg', 'polvo-ollie', 1)
+    await store.claimStockItem('res_other', 'cs_other', 'urso-mochi', 5)
+    await store.markStockApplied('cs_test_pg')
+
+    const polvo = { reservationId: 'res_refund', slug: 'polvo-ollie', quantity: 1 }
+    const urso = { reservationId: 'res_refund', slug: 'urso-mochi', quantity: 2 }
+    assert.deepEqual(await store.listUnreturnedStock('cs_test_pg'), [polvo, urso])
+
+    assert.equal(await store.claimStockReturn('res_refund', 'urso-mochi'), true)
+    assert.equal(await store.claimStockReturn('res_refund', 'urso-mochi'), false)
+    assert.equal(await store.claimStockReturn('res_refund', 'dragao'), false)
+    await store.releaseStockReturn('res_refund', 'urso-mochi')
+    await assert.rejects(store.withStockLock('urso-mochi', async (tx) => {
+      assert.equal(await tx.claimStockReturn('res_refund', 'urso-mochi'), true)
+      throw new Error('sheet failed')
+    }), /sheet failed/)
+    assert.deepEqual(await store.listUnreturnedStock('cs_test_pg'), [polvo, urso], 'a failed return leaves no claim')
+    assert.equal(await store.claimStockReturn('res_refund', 'urso-mochi'), true)
+    assert.deepEqual(await store.listUnreturnedStock('cs_test_pg'), [polvo])
+    assert.equal(await store.claimStockItem('res_refund', 'cs_test_pg', 'urso-mochi', 2), false, 'a returned item is not deducted again')
+
+    await store.markRefunded('cs_test_pg')
+    for (const status of ['pending', 'paid', 'failed'] as const) {
+      assert.equal((await store.upsertOrder({ ...baseOrder, status })).status, 'refunded')
+    }
+    assert.equal((await store.getOrder('cs_test_pg'))?.stockApplied, true)
+  } finally {
+    await db.close()
+  }
+})
+
+test('paid orders still work before the refund migration is applied', async () => {
+  const { db, store } = await createTestStore()
+  try {
+    await db.exec(`
+      ALTER TABLE order_stock_items DROP COLUMN returned_at;
+      ALTER TABLE orders DROP CONSTRAINT orders_status_check;
+      ALTER TABLE orders ADD CONSTRAINT orders_status_check CHECK (status IN ('pending', 'paid', 'failed'));
+    `)
+    assert.equal((await store.upsertOrder(baseOrder)).status, 'pending')
+    assert.equal((await store.upsertOrder({ ...baseOrder, status: 'paid' })).status, 'paid')
+    assert.equal(await store.claimStockItem('res_old', 'cs_test_pg', 'urso-mochi', 2), true)
+    await store.markStockApplied('cs_test_pg')
+    const later = Date.now() + 60_000
+    assert.equal((await store.reserveStock('res_new', [{ slug: 'urso-mochi', quantity: 1 }], { 'urso-mochi': 1 }, later)).ok, true)
+  } finally {
+    await db.close()
+  }
+})

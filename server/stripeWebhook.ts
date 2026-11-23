@@ -7,6 +7,7 @@ export const HANDLED_EVENT_TYPES = new Set([
   'checkout.session.async_payment_succeeded',
   'checkout.session.async_payment_failed',
   'checkout.session.expired',
+  'charge.refunded',
 ])
 
 export type StripeWebhookDependencies = {
@@ -17,6 +18,10 @@ export type StripeWebhookDependencies = {
   orderStore: OrderStore
   /** Deducts one product's sold quantity from the sheet; returns a shortfall, if any. */
   applyStock: (slug: string, quantity: number) => Promise<StockIssue | null>
+  /** The Checkout Session that created a payment, or null when another integration did. */
+  findCheckoutSession: (paymentIntentId: string) => Promise<Stripe.Checkout.Session | null>
+  /** Puts one product's quantity back in the sheet; false when the product is not there. */
+  returnStock: (slug: string, quantity: number) => Promise<boolean>
   logger?: Pick<Console, 'warn' | 'error'>
 }
 
@@ -49,8 +54,8 @@ function shippingAddress(session: Stripe.Checkout.Session): ShippingAddress | nu
   }
 }
 
-function paymentIntentId(session: Stripe.Checkout.Session) {
-  const value = session.payment_intent
+function paymentIntentId(payment: Stripe.Checkout.Session | Stripe.Charge) {
+  const value = payment.payment_intent
   if (!value) return null
   return typeof value === 'string' ? value : value.id
 }
@@ -145,6 +150,66 @@ async function processSessionEvent(
   return order
 }
 
+/**
+ * Returns what a fully refunded order took from the sheet, at most once per
+ * product, then marks the order refunded. A retry after a partial failure only
+ * returns what is still missing.
+ */
+async function processRefund(deps: StripeWebhookDependencies, paymentIntent: string): Promise<OrderStatus | null> {
+  const session = await deps.findCheckoutSession(paymentIntent)
+  if (session?.metadata?.source !== CHECKOUT_SOURCE) return null
+
+  const order = await deps.orderStore.getOrder(session.id)
+  // The payment event has not finished yet: Stripe retries until it has.
+  if (!order?.stockApplied) throw new Error(`refund of ${session.id} arrived before its payment was recorded`)
+  if (order.status !== 'paid' && order.status !== 'refunded') {
+    // Only a manual correction leaves a deducted order in any other status.
+    deps.logger?.warn(`[stripe] refund of ${order.sessionId} ignored: the order is ${order.status}`)
+    return null
+  }
+
+  for (const { reservationId, slug, quantity } of await deps.orderStore.listUnreturnedStock(order.sessionId)) {
+    // A sale that exceeded the stock only took what was available.
+    const taken = order.stockIssues.find((issue) => issue.slug === slug)?.available ?? quantity
+    await deps.orderStore.withStockLock(slug, async (store) => {
+      if (!await store.claimStockReturn(reservationId, slug) || taken === 0) return
+      let returned: boolean
+      try {
+        returned = await deps.returnStock(slug, taken)
+      } catch (err) {
+        await store.releaseStockReturn(reservationId, slug)
+        throw err
+      }
+      if (!returned) {
+        await store.releaseStockReturn(reservationId, slug)
+        deps.logger?.warn(`[stripe] ${taken} of ${slug} not returned for ${order.sessionId}: product not in the sheet`)
+      }
+    })
+  }
+
+  await deps.orderStore.markRefunded(order.sessionId)
+  return 'refunded'
+}
+
+async function processOnce(
+  deps: StripeWebhookDependencies,
+  event: Stripe.Event,
+  process: () => Promise<Record<string, unknown>>,
+): Promise<StripeWebhookResult> {
+  if (!await deps.orderStore.claimEvent(event.id, event.type)) {
+    return { status: 200, body: { received: true, duplicate: true } }
+  }
+
+  try {
+    return { status: 200, body: await process() }
+  } catch (err) {
+    // Let Stripe retry: the event is only remembered once it was fully handled.
+    await deps.orderStore.releaseEvent(event.id)
+    deps.logger?.error(`[stripe] failed to process ${event.type} ${event.id}`, err)
+    return { status: 500, body: { error: 'processing_failed' } }
+  }
+}
+
 export async function handleStripeWebhook(
   deps: StripeWebhookDependencies,
   rawBody: unknown,
@@ -165,29 +230,31 @@ export async function handleStripeWebhook(
     return { status: 200, body: { received: true, ignored: true } }
   }
 
+  if (event.type === 'charge.refunded') {
+    const charge = event.data.object
+    const paymentIntent = paymentIntentId(charge)
+    // A partial refund leaves `refunded` false: the order stays paid and its stock stays sold.
+    if (!charge.refunded || !paymentIntent) return { status: 200, body: { received: true, ignored: true } }
+    return processOnce(deps, event, async () => {
+      const status = await processRefund(deps, paymentIntent)
+      return status ? { received: true, status } : { received: true, ignored: true }
+    })
+  }
+
   const session = event.data.object as Stripe.Checkout.Session
   if (session.object !== 'checkout.session' || session.metadata?.source !== CHECKOUT_SOURCE) {
     return { status: 200, body: { received: true, ignored: true } }
   }
 
-  if (!await deps.orderStore.claimEvent(event.id, event.type)) {
-    return { status: 200, body: { received: true, duplicate: true } }
-  }
-
-  try {
+  return processOnce(deps, event, async () => {
     if (event.type === 'checkout.session.expired') {
       // The customer never paid: give the held units back to the shop.
       await deps.orderStore.releaseReservation(reservationIdOf(session))
-      return { status: 200, body: { received: true, status: 'expired' } }
+      return { received: true, status: 'expired' }
     }
     const order = await processSessionEvent(deps, event.type, session)
-    return { status: 200, body: { received: true, status: order.status } }
-  } catch (err) {
-    // Let Stripe retry: the event is only remembered once it was fully handled.
-    await deps.orderStore.releaseEvent(event.id)
-    deps.logger?.error(`[stripe] failed to process ${event.type} ${event.id}`, err)
-    return { status: 500, body: { error: 'processing_failed' } }
-  }
+    return { received: true, status: order.status }
+  })
 }
 
 /** Maps Checkout line items (with expanded products) to order items. */
