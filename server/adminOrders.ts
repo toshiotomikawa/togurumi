@@ -61,6 +61,11 @@ export function paymentMethodOf(paymentIntent: Stripe.PaymentIntent): PaymentMet
   return 'other'
 }
 
+/** Keeps the first `limit` rows; `truncated` says older ones were left out (fetch `limit + 1` to know). */
+export function limitRows<T>(rows: T[], limit: number) {
+  return { rows: rows.slice(0, limit), truncated: rows.length > limit }
+}
+
 /** Staff wait at most this long for Stripe before the page shows a dash. */
 export const PAYMENT_METHOD_TIMEOUT_MS = 4000
 

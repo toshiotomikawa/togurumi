@@ -45,7 +45,7 @@ import {
 import { createRuntimeOrderStore } from './persistence/orderStore.js'
 import { createRuntimeRefundStore } from './persistence/refundStore.js'
 import { MAX_REFUND_EMAIL, ORDER_NUMBER_PATTERN, RefundError, parseRefundRequest, refundEmailMatches } from './refunds.js'
-import { loadPaymentMethod, orderDetail, orderSummary, type PaymentMethod } from './adminOrders.js'
+import { limitRows, loadPaymentMethod, orderDetail, orderSummary, type PaymentMethod } from './adminOrders.js'
 import type { RefundRequestInput } from './refunds.js'
 import type { OrderRecord } from './orders.js'
 import { refundNotificationConfig, sendRefundNotification } from './refundNotify.js'
@@ -773,12 +773,13 @@ app.patch<{ id: string }>('/api/admin/refund-requests/:id', requireStaff, async 
 const ADMIN_ORDER_LIMIT = 300
 
 app.get('/api/admin/orders', requireStaff, async (_req, res) => {
-  const [orders, requests] = await Promise.all([orderStore.listOrders(ADMIN_ORDER_LIMIT), refundStore.list()])
+  const [fetched, requests] = await Promise.all([orderStore.listOrders(ADMIN_ORDER_LIMIT + 1), refundStore.list()])
+  const { rows: orders, truncated } = limitRows(fetched, ADMIN_ORDER_LIMIT)
   const bySession = new Map(requests.map((request) => [request.sessionId, request]))
   res.setHeader('Cache-Control', 'no-store')
   res.json({
     orders: orders.map((order) => orderSummary(order, bySession.get(order.sessionId))),
-    truncated: orders.length >= ADMIN_ORDER_LIMIT,
+    truncated,
   })
 })
 

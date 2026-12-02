@@ -6,27 +6,9 @@ import RefundSymbol from '../components/RefundSymbol'
 import { useAuth } from '../hooks/useAuth'
 import { useLocale } from '../hooks/useLocale'
 import { useShopProducts } from '../hooks/useShopProducts'
-import { OrderRequestError, fetchOrders, type OrderSummary, type RefundMark } from '../lib/orders'
+import { OrderRequestError, fetchOrders, readHidden, saveHidden, type OrderSummary, type RefundMark } from '../lib/orders'
 
 const MARKS: Exclude<RefundMark, null>[] = ['requested', 'approved', 'refunded', 'declined']
-const HIDDEN_KEY = 'togurumi-orders-hidden'
-
-// Names start hidden, so a screenshot is safe by default; the choice is kept for this tab only.
-function readHidden() {
-  try {
-    return sessionStorage.getItem(HIDDEN_KEY) !== 'no'
-  } catch {
-    return true
-  }
-}
-
-function saveHidden(hidden: boolean) {
-  try {
-    sessionStorage.setItem(HIDDEN_KEY, hidden ? 'yes' : 'no')
-  } catch {
-    // Storage blocked: the switch still works until the page reloads.
-  }
-}
 
 function OrdersPage() {
   const { locale, messages } = useLocale()
@@ -37,7 +19,7 @@ function OrdersPage() {
   const [truncated, setTruncated] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [hidden, setHidden] = useState(readHidden)
+  const [hidden, setHidden] = useState(() => readHidden())
 
   useEffect(() => {
     let cancelled = false

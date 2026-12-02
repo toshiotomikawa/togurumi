@@ -73,6 +73,26 @@ export function shortOrderNumber(sessionId: string) {
   return sessionId.slice(-8)
 }
 
+const HIDDEN_KEY = 'togurumi-orders-hidden'
+const tabStorage = () => sessionStorage
+
+/** Customer names start hidden, so a screenshot is safe by default; the choice is kept for this tab only. */
+export function readHidden(storage: () => Storage = tabStorage) {
+  try {
+    return storage().getItem(HIDDEN_KEY) !== 'no'
+  } catch {
+    return true
+  }
+}
+
+export function saveHidden(hidden: boolean, storage: () => Storage = tabStorage) {
+  try {
+    storage().setItem(HIDDEN_KEY, hidden ? 'yes' : 'no')
+  } catch {
+    // Storage blocked: the switch still works until the page reloads.
+  }
+}
+
 /** The shop photo of an ordered piece, in its colour when there is one. */
 export function itemPhoto(products: ShopProduct[], item: { slug: string; color: string } | null) {
   if (!item) return ''

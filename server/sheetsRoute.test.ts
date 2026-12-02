@@ -74,7 +74,12 @@ after(async () => {
   server?.closeAllConnections()
   await new Promise((resolve) => server?.close(resolve))
   process.chdir(originalCwd)
-  fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  try {
+    fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  } catch (err) {
+    // Windows can hold the folder a moment longer; a leftover temp folder is not a test failure.
+    console.warn('[test] temp folder left behind:', tempDir, err instanceof Error ? err.message : err)
+  }
 })
 
 test('anonymous visitors cannot read a sheet tab', async (t) => {

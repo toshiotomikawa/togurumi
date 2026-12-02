@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import type Stripe from 'stripe'
-import { PAYMENT_METHOD_TIMEOUT_MS, loadPaymentMethod, orderSummary, paymentMethodOf, refundMark } from './adminOrders.js'
+import { PAYMENT_METHOD_TIMEOUT_MS, limitRows, loadPaymentMethod, orderSummary, paymentMethodOf, refundMark } from './adminOrders.js'
 import type { OrderInput, OrderRecord } from './orders.js'
 
 const USER_AGENT = 'admin-orders-test'
@@ -82,6 +82,13 @@ test('the payment method lookup expands the charge, gives up fast and turns any 
   assert.ok(PAYMENT_METHOD_TIMEOUT_MS <= 5000, 'staff never wait long for a cosmetic field')
   const down = { paymentIntents: { retrieve: async () => { throw new Error('timed out') } } }
   assert.equal(await loadPaymentMethod(down as never, 'pi_1'), null)
+})
+
+test('the list says it was cut only when rows were really left out', () => {
+  const rows = (count: number) => Array.from({ length: count }, (_, index) => index)
+  assert.deepEqual(limitRows(rows(300), 300), { rows: rows(300), truncated: false })
+  assert.deepEqual(limitRows(rows(301), 300), { rows: rows(300), truncated: true })
+  assert.deepEqual(limitRows(rows(2), 300), { rows: rows(2), truncated: false })
 })
 
 // Routes, against the local stores in a temporary folder.
