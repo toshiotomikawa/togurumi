@@ -5527,3 +5527,220 @@ a.product-card:hover {
 
 /* The <picture> around an AVIF photo leaves the layout to the <img> inside it. */
 .avif-picture { display: contents; }
+
+/* Staff order list and order page (/admin/orders). Spacing on the 12/24/48 scale. */
+.orders-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 24px;
+}
+.orders-toolbar .icon-button {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+}
+.orders-toolbar .icon-button svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.orders-list {
+  display: grid;
+  gap: 12px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* studio-v5.css hides .card; these rows keep their surface. */
+.orders-list .order-row,
+.order-detail-page .order-detail {
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+}
+/* a.card sets display: block; the list row needs the stronger selector. */
+.orders-list a.order-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto 24px 24px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  color: var(--text);
+  text-decoration: none;
+}
+.order-row:hover .order-row__arrow,
+.order-row:focus-visible .order-row__arrow {
+  transform: translateX(3px);
+}
+.order-row__photo {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--surface-2);
+}
+.order-row__photo--empty {
+  display: block;
+  border: 1px solid var(--border);
+}
+.order-row__main {
+  display: grid;
+  min-width: 0;
+}
+.order-row__name {
+  overflow: hidden;
+  color: var(--text-h);
+  font-size: var(--text-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.order-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-size: var(--text-sm);
+}
+.order-row__number {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.order-row__mark {
+  display: inline-flex;
+  justify-content: center;
+}
+.order-row__arrow {
+  width: 18px;
+  height: 18px;
+  color: var(--text-h);
+  transition: transform 0.2s ease;
+}
+.order-status {
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.order-status--paid {
+  background: color-mix(in srgb, #2f8a57 20%, var(--surface));
+}
+.order-status--pending {
+  background: var(--accent-soft);
+}
+.order-status--failed,
+.order-status--refunded {
+  background: color-mix(in srgb, #b0413e 20%, var(--surface));
+}
+.refund-symbol {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+  flex: none;
+}
+.orders-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 24px 0 0;
+  font-size: var(--text-sm);
+}
+.orders-legend div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.orders-legend dt,
+.orders-legend dd {
+  display: inline-flex;
+  margin: 0;
+}
+.order-detail {
+  display: grid;
+  gap: 24px;
+  margin-top: 24px;
+}
+.order-detail__meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 24px;
+  margin: 0;
+}
+.order-detail__wide {
+  grid-column: 1 / -1;
+}
+.order-detail__meta dt {
+  color: var(--text);
+  font-size: var(--text-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.order-detail__meta dd {
+  margin: 0;
+  color: var(--text-h);
+  overflow-wrap: anywhere;
+}
+.order-detail__line {
+  display: block;
+}
+.order-detail__number {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--text-sm);
+}
+.order-detail__warning {
+  margin: 0;
+  border-left: 3px solid var(--accent);
+  padding-left: 12px;
+}
+.order-detail__heading {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.order-detail__items {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.order-detail__items li {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.order-detail__refund {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .orders-list a.order-row {
+    grid-template-columns: 48px minmax(0, 1fr) 24px;
+  }
+  .order-row .order-status {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .order-row__mark {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  .order-row__arrow {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+/* Paper copy of the list: the rows only. */
+@media print {
+  .orders-page .orders-toolbar,
+  .orders-page .orders-actions,
+  .orders-page .order-row__arrow,
+  .orders-page ~ .site-footer,
+  body:has(.orders-page) .site-header,
+  body:has(.orders-page) .site-footer {
+    display: none;
+  }
+  .orders-list .order-row {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+}

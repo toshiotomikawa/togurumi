@@ -103,6 +103,8 @@ export interface OrderStore {
   releaseStockReturn(reservationId: string, slug: string): Promise<void>
   markRefunded(sessionId: string): Promise<void>
   getOrder(sessionId: string): Promise<OrderRecord | null>
+  /** Newest first, at most `limit` orders. */
+  listOrders(limit: number): Promise<OrderRecord[]>
 }
 
 /**
@@ -340,6 +342,13 @@ export class LocalOrderStore implements OrderStore {
       const order = db.orders[sessionId]
       return order ? structuredClone(order) : null
     })
+  }
+
+  listOrders(limit: number) {
+    return this.serialize((db) => Object.values(db.orders)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit)
+      .map((order) => structuredClone(order)))
   }
 }
 

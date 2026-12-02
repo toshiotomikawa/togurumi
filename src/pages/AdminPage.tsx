@@ -24,6 +24,10 @@ function AdminPage() {
       </section>
 
       <div className="card-grid admin-grid">
+        <Link to="/admin/orders" className="card admin-card-link">
+          <h2>{messages.auth.adminOrdersCardTitle}</h2>
+          <p>{messages.auth.adminOrdersCardBody}</p>
+        </Link>
         <Link to="/admin/journal" className="card admin-card-link">
           <h2>{messages.auth.adminJournalCardTitle}</h2>
           <p>{messages.auth.adminJournalCardBody}</p>

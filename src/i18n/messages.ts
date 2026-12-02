@@ -46,6 +46,8 @@ export type Messages = {
     adminImagesCardBody: string
     adminRefundsCardTitle: string
     adminRefundsCardBody: string
+    adminOrdersCardTitle: string
+    adminOrdersCardBody: string
     imagesTitle: string
     imagesIntro: string
     imagesProductLabel: string
@@ -374,6 +376,50 @@ export type Messages = {
     noOrder: string
     back: string
   }
+  orderAdmin: {
+    title: string
+    intro: string
+    empty: string
+    loadError: string
+    hideCustomers: string
+    showCustomers: string
+    itemsOne: string
+    itemsMany: string
+    statusPaid: string
+    statusPending: string
+    statusFailed: string
+    statusRefunded: string
+    refundRequested: string
+    refundApproved: string
+    refundDeclined: string
+    refundDone: string
+    legendTitle: string
+    openOrder: string
+    back: string
+    backToList: string
+    notFound: string
+    orderNumber: string
+    date: string
+    status: string
+    payment: string
+    methodCredit: string
+    methodDebit: string
+    methodPrepaid: string
+    methodCard: string
+    methodPix: string
+    methodOther: string
+    customer: string
+    email: string
+    phone: string
+    address: string
+    shipping: string
+    pickup: string
+    shippingReview: string
+    items: string
+    total: string
+    refund: string
+    reason: string
+  }
   reviews: {
     eyebrow: string
     title: string
@@ -492,6 +538,8 @@ const enUS: Messages = {
     adminImagesCardBody: 'Upload product photos and connect them to the Google Sheets catalog.',
     adminRefundsCardTitle: 'Refund requests',
     adminRefundsCardBody: 'Review refund requests and mark them approved or declined.',
+    adminOrdersCardTitle: 'Orders',
+    adminOrdersCardBody: 'See every purchase, paid or not, and open one for its details.',
     imagesTitle: 'Product images',
     imagesIntro: 'Choose a catalog product and upload the photo that should appear in the shop.',
     imagesProductLabel: 'Product',
@@ -865,6 +913,50 @@ const enUS: Messages = {
     noOrder: 'Order data unavailable',
     back: 'Back to admin',
   },
+  orderAdmin: {
+    title: 'Orders',
+    intro: 'Every purchase made on the site, newest first.',
+    empty: 'No orders yet.',
+    loadError: 'Could not load the orders. Try again.',
+    hideCustomers: 'Hide customer details',
+    showCustomers: 'Show customer details',
+    itemsOne: '1 piece',
+    itemsMany: '{count} pieces',
+    statusPaid: 'Paid',
+    statusPending: 'Awaiting payment',
+    statusFailed: 'Not paid',
+    statusRefunded: 'Refunded',
+    refundRequested: 'Refund requested',
+    refundApproved: 'Refund approved',
+    refundDeclined: 'Refund declined',
+    refundDone: 'Refunded',
+    legendTitle: 'Refund symbols',
+    openOrder: 'Open order',
+    back: 'Back to admin',
+    backToList: 'Back to orders',
+    notFound: 'Order not found.',
+    orderNumber: 'Order number',
+    date: 'Date',
+    status: 'Status',
+    payment: 'Payment',
+    methodCredit: 'Credit card',
+    methodDebit: 'Debit card',
+    methodPrepaid: 'Prepaid card',
+    methodCard: 'Card',
+    methodPix: 'Pix',
+    methodOther: 'Other',
+    customer: 'Customer',
+    email: 'E-mail',
+    phone: 'Phone',
+    address: 'Address',
+    shipping: 'Shipping',
+    pickup: 'Pickup',
+    shippingReview: 'The address CEP differs from the one used for the shipping quote; check the shipping amount.',
+    items: 'Pieces',
+    total: 'Total',
+    refund: 'Refund',
+    reason: 'Reason',
+  },
   reviews: {
     eyebrow: 'Reviews',
     title: 'What people are saying',
@@ -983,6 +1075,8 @@ const ptBR: Messages = {
     adminImagesCardBody: 'Envie fotos dos produtos e vincule-as ao catálogo do Google Sheets.',
     adminRefundsCardTitle: 'Pedidos de reembolso',
     adminRefundsCardBody: 'Revise as solicitações e marque como aprovadas ou recusadas.',
+    adminOrdersCardTitle: 'Pedidos',
+    adminOrdersCardBody: 'Veja todas as compras, pagas ou não, e abra cada uma para ver os detalhes.',
     imagesTitle: 'Imagens dos produtos',
     imagesIntro: 'Escolha um produto do catálogo e envie a foto que deve aparecer na loja.',
     imagesProductLabel: 'Produto',
@@ -1356,6 +1450,50 @@ const ptBR: Messages = {
     noOrder: 'Dados do pedido indisponíveis',
     back: 'Voltar ao admin',
   },
+  orderAdmin: {
+    title: 'Pedidos',
+    intro: 'Todas as compras feitas no site, das mais novas às mais antigas.',
+    empty: 'Nenhum pedido ainda.',
+    loadError: 'Não foi possível carregar os pedidos. Tente novamente.',
+    hideCustomers: 'Esconder dados dos clientes',
+    showCustomers: 'Mostrar dados dos clientes',
+    itemsOne: '1 peça',
+    itemsMany: '{count} peças',
+    statusPaid: 'Pago',
+    statusPending: 'Aguardando pagamento',
+    statusFailed: 'Não pago',
+    statusRefunded: 'Reembolsado',
+    refundRequested: 'Reembolso pedido',
+    refundApproved: 'Reembolso aprovado',
+    refundDeclined: 'Reembolso recusado',
+    refundDone: 'Reembolsado',
+    legendTitle: 'Símbolos de reembolso',
+    openOrder: 'Abrir pedido',
+    back: 'Voltar ao admin',
+    backToList: 'Voltar aos pedidos',
+    notFound: 'Pedido não encontrado.',
+    orderNumber: 'Número do pedido',
+    date: 'Data',
+    status: 'Situação',
+    payment: 'Pagamento',
+    methodCredit: 'Cartão de crédito',
+    methodDebit: 'Cartão de débito',
+    methodPrepaid: 'Cartão pré-pago',
+    methodCard: 'Cartão',
+    methodPix: 'Pix',
+    methodOther: 'Outro',
+    customer: 'Cliente',
+    email: 'E-mail',
+    phone: 'Telefone',
+    address: 'Endereço',
+    shipping: 'Entrega',
+    pickup: 'Retirada',
+    shippingReview: 'O CEP do endereço é diferente do usado na cotação do frete; confira o valor do frete.',
+    items: 'Peças',
+    total: 'Total',
+    refund: 'Reembolso',
+    reason: 'Motivo',
+  },
   reviews: {
     eyebrow: 'Avaliações',
     title: 'O que estão dizendo',
@@ -1474,6 +1612,8 @@ const esES: Messages = {
     adminImagesCardBody: 'Sube fotos de productos y vincúlalas al catálogo de Google Sheets.',
     adminRefundsCardTitle: 'Solicitudes de reembolso',
     adminRefundsCardBody: 'Revisa las solicitudes y márcalas como aprobadas o rechazadas.',
+    adminOrdersCardTitle: 'Pedidos',
+    adminOrdersCardBody: 'Mira todas las compras, pagadas o no, y abre cada una para ver los detalles.',
     imagesTitle: 'Imágenes de productos',
     imagesIntro: 'Elige un producto del catálogo y sube la foto que debe aparecer en la tienda.',
     imagesProductLabel: 'Producto',
@@ -1846,6 +1986,50 @@ const esES: Messages = {
     updateError: 'No se pudo completar la acción. Inténtalo de nuevo.',
     noOrder: 'Datos del pedido no disponibles',
     back: 'Volver al admin',
+  },
+  orderAdmin: {
+    title: 'Pedidos',
+    intro: 'Todas las compras hechas en el sitio, de las más nuevas a las más antiguas.',
+    empty: 'Todavía no hay pedidos.',
+    loadError: 'No se pudieron cargar los pedidos. Inténtalo de nuevo.',
+    hideCustomers: 'Ocultar datos de los clientes',
+    showCustomers: 'Mostrar datos de los clientes',
+    itemsOne: '1 pieza',
+    itemsMany: '{count} piezas',
+    statusPaid: 'Pagado',
+    statusPending: 'Esperando el pago',
+    statusFailed: 'No pagado',
+    statusRefunded: 'Reembolsado',
+    refundRequested: 'Reembolso solicitado',
+    refundApproved: 'Reembolso aprobado',
+    refundDeclined: 'Reembolso rechazado',
+    refundDone: 'Reembolsado',
+    legendTitle: 'Símbolos de reembolso',
+    openOrder: 'Abrir pedido',
+    back: 'Volver al admin',
+    backToList: 'Volver a los pedidos',
+    notFound: 'Pedido no encontrado.',
+    orderNumber: 'Número de pedido',
+    date: 'Fecha',
+    status: 'Estado',
+    payment: 'Pago',
+    methodCredit: 'Tarjeta de crédito',
+    methodDebit: 'Tarjeta de débito',
+    methodPrepaid: 'Tarjeta prepago',
+    methodCard: 'Tarjeta',
+    methodPix: 'Pix',
+    methodOther: 'Otro',
+    customer: 'Cliente',
+    email: 'Correo',
+    phone: 'Teléfono',
+    address: 'Dirección',
+    shipping: 'Envío',
+    pickup: 'Retiro',
+    shippingReview: 'El CEP de la dirección es distinto del usado para cotizar el envío; revisa el valor del envío.',
+    items: 'Piezas',
+    total: 'Total',
+    refund: 'Reembolso',
+    reason: 'Motivo',
   },
   reviews: {
     eyebrow: 'Reseñas',

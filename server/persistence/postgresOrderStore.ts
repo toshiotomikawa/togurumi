@@ -270,4 +270,9 @@ export class PostgresOrderStore implements OrderStore {
     const row = result.rows[0]
     return row ? toOrder(row as OrderRow) : null
   }
+
+  async listOrders(limit: number): Promise<OrderRecord[]> {
+    const result = await this.db.query<OrderRow>('SELECT * FROM orders ORDER BY created_at DESC LIMIT $1', [limit])
+    return result.rows.map((row) => toOrder(row as OrderRow))
+  }
 }

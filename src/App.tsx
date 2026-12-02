@@ -29,6 +29,8 @@ const AdminPage = lazy(() => import('./pages/AdminPage'))
 const JournalEditorPage = lazy(() => import('./pages/JournalEditorPage'))
 const ProductImagesPage = lazy(() => import('./pages/ProductImagesPage'))
 const RefundRequestsPage = lazy(() => import('./pages/RefundRequestsPage'))
+const OrdersPage = lazy(() => import('./pages/OrdersPage'))
+const OrderDetailPage = lazy(() => import('./pages/OrderDetailPage'))
 
 function App() {
   const { messages, locale } = useLocale()
@@ -94,6 +96,22 @@ function App() {
             element={
               <ProtectedRoute roles={['admin', 'moderator']}>
                 <RefundRequestsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/orders"
+            element={
+              <ProtectedRoute roles={['admin', 'moderator']}>
+                <OrdersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/orders/:id"
+            element={
+              <ProtectedRoute roles={['admin', 'moderator']}>
+                <OrderDetailPage />
               </ProtectedRoute>
             }
           />

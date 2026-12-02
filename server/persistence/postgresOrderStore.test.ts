@@ -264,3 +264,13 @@ test('the webhook refunds a Postgres order once, across a failed sheet write', a
     await db.close()
   }
 })
+
+test('listOrders returns the newest orders first, up to the limit', async () => {
+  const { db, store } = await createTestStore()
+  for (const [index, sessionId] of ['cs_test_older', 'cs_test_middle', 'cs_test_newest'].entries()) {
+    await store.upsertOrder({ ...baseOrder, sessionId })
+    await db.query('UPDATE orders SET created_at = $2 WHERE session_id = $1', [sessionId, new Date(Date.UTC(2026, 10, 1 + index))])
+  }
+  assert.deepEqual((await store.listOrders(2)).map((order) => order.sessionId), ['cs_test_newest', 'cs_test_middle'])
+  assert.equal((await store.listOrders(10)).length, 3)
+})
