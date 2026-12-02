@@ -59,8 +59,9 @@ async function adminGet<T>(url: string): Promise<T> {
   return response.json() as Promise<T>
 }
 
-export async function fetchOrders(): Promise<OrderSummary[]> {
-  return (await adminGet<{ orders: OrderSummary[] }>('/api/admin/orders')).orders
+/** `truncated` is true when the list stops at the server's limit and older orders are left out. */
+export async function fetchOrders(): Promise<{ orders: OrderSummary[]; truncated: boolean }> {
+  return adminGet<{ orders: OrderSummary[]; truncated: boolean }>('/api/admin/orders')
 }
 
 export async function fetchOrder(sessionId: string): Promise<OrderDetail> {

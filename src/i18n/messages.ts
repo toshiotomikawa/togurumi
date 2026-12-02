@@ -382,7 +382,7 @@ export type Messages = {
     empty: string
     loadError: string
     hideCustomers: string
-    showCustomers: string
+    truncated: string
     itemsOne: string
     itemsMany: string
     statusPaid: string
@@ -919,7 +919,7 @@ const enUS: Messages = {
     empty: 'No orders yet.',
     loadError: 'Could not load the orders. Try again.',
     hideCustomers: 'Hide customer details',
-    showCustomers: 'Show customer details',
+    truncated: 'Showing the latest 300 orders.',
     itemsOne: '1 piece',
     itemsMany: '{count} pieces',
     statusPaid: 'Paid',
@@ -1456,7 +1456,7 @@ const ptBR: Messages = {
     empty: 'Nenhum pedido ainda.',
     loadError: 'Não foi possível carregar os pedidos. Tente novamente.',
     hideCustomers: 'Esconder dados dos clientes',
-    showCustomers: 'Mostrar dados dos clientes',
+    truncated: 'Mostrando os 300 pedidos mais recentes.',
     itemsOne: '1 peça',
     itemsMany: '{count} peças',
     statusPaid: 'Pago',
@@ -1993,7 +1993,7 @@ const esES: Messages = {
     empty: 'Todavía no hay pedidos.',
     loadError: 'No se pudieron cargar los pedidos. Inténtalo de nuevo.',
     hideCustomers: 'Ocultar datos de los clientes',
-    showCustomers: 'Mostrar datos de los clientes',
+    truncated: 'Mostrando los 300 pedidos más recientes.',
     itemsOne: '1 pieza',
     itemsMany: '{count} piezas',
     statusPaid: 'Pagado',

@@ -45,7 +45,7 @@ import {
 import { createRuntimeOrderStore } from './persistence/orderStore.js'
 import { createRuntimeRefundStore } from './persistence/refundStore.js'
 import { MAX_REFUND_EMAIL, ORDER_NUMBER_PATTERN, RefundError, parseRefundRequest, refundEmailMatches } from './refunds.js'
-import { orderDetail, orderSummary, paymentMethodOf, type PaymentMethod } from './adminOrders.js'
+import { loadPaymentMethod, orderDetail, orderSummary, type PaymentMethod } from './adminOrders.js'
 import type { RefundRequestInput } from './refunds.js'
 import type { OrderRecord } from './orders.js'
 import { refundNotificationConfig, sendRefundNotification } from './refundNotify.js'
@@ -747,6 +747,7 @@ app.get('/api/admin/refund-requests', requireStaff, async (_req, res) => {
     ...request,
     order: refundOrderSummary(await orderStore.getOrder(request.sessionId).catch(() => null)),
   })))
+  res.setHeader('Cache-Control', 'no-store')
   res.json({ requests: withOrders })
 })
 
@@ -774,7 +775,11 @@ const ADMIN_ORDER_LIMIT = 300
 app.get('/api/admin/orders', requireStaff, async (_req, res) => {
   const [orders, requests] = await Promise.all([orderStore.listOrders(ADMIN_ORDER_LIMIT), refundStore.list()])
   const bySession = new Map(requests.map((request) => [request.sessionId, request]))
-  res.json({ orders: orders.map((order) => orderSummary(order, bySession.get(order.sessionId))) })
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({
+    orders: orders.map((order) => orderSummary(order, bySession.get(order.sessionId))),
+    truncated: orders.length >= ADMIN_ORDER_LIMIT,
+  })
 })
 
 app.get<{ id: string }>('/api/admin/orders/:id', requireStaff, async (req, res) => {
@@ -784,15 +789,9 @@ app.get<{ id: string }>('/api/admin/orders/:id', requireStaff, async (req, res) 
     return
   }
   const request = (await refundStore.list()).find((item) => item.sessionId === order.sessionId)
-  let paymentMethod: PaymentMethod = null
-  if (order.paymentIntentId && stripeEnabled()) {
-    try {
-      paymentMethod = paymentMethodOf(await getStripe().paymentIntents.retrieve(order.paymentIntentId, { expand: ['latest_charge'] }))
-    } catch (err) {
-      // The page shows a dash instead; the rest of the order still loads.
-      console.warn('[orders] payment method unavailable:', err instanceof Error ? err.message : err)
-    }
-  }
+  const paymentMethod: PaymentMethod =
+    order.paymentIntentId && stripeEnabled() ? await loadPaymentMethod(getStripe(), order.paymentIntentId) : null
+  res.setHeader('Cache-Control', 'no-store')
   res.json({ order: orderDetail(order, request, paymentMethod) })
 })
 

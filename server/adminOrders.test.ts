@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import type Stripe from 'stripe'
-import { orderSummary, paymentMethodOf, refundMark } from './adminOrders.js'
+import { PAYMENT_METHOD_TIMEOUT_MS, loadPaymentMethod, orderSummary, paymentMethodOf, refundMark } from './adminOrders.js'
 import type { OrderInput, OrderRecord } from './orders.js'
 
 const USER_AGENT = 'admin-orders-test'
@@ -72,6 +72,18 @@ test('payment method: credit, debit, prepaid, other cards, Pix, other and unknow
   assert.equal(paymentMethodOf({ latest_charge: 'ch_123' } as unknown as Stripe.PaymentIntent), null, 'an unexpanded charge is unknown')
 })
 
+test('the payment method lookup expands the charge, gives up fast and turns any failure into a dash', async (t) => {
+  t.mock.method(console, 'warn', () => {})
+  const calls: unknown[][] = []
+  const paid = { latest_charge: { payment_method_details: { type: 'pix', pix: {} } } }
+  const ok = { paymentIntents: { retrieve: async (...args: unknown[]) => { calls.push(args); return paid } } }
+  assert.equal(await loadPaymentMethod(ok as never, 'pi_1'), 'pix')
+  assert.deepEqual(calls[0], ['pi_1', { expand: ['latest_charge'] }, { timeout: PAYMENT_METHOD_TIMEOUT_MS, maxNetworkRetries: 0 }])
+  assert.ok(PAYMENT_METHOD_TIMEOUT_MS <= 5000, 'staff never wait long for a cosmetic field')
+  const down = { paymentIntents: { retrieve: async () => { throw new Error('timed out') } } }
+  assert.equal(await loadPaymentMethod(down as never, 'pi_1'), null)
+})
+
 // Routes, against the local stores in a temporary folder.
 let tempDir: string
 let server: http.Server
@@ -114,7 +126,12 @@ after(async () => {
   server?.closeAllConnections()
   await new Promise((resolve) => server?.close(resolve))
   process.chdir(originalCwd)
-  fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  try {
+    fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  } catch (err) {
+    // Windows can hold the folder a moment longer; a leftover temp folder is not a test failure.
+    console.warn('[test] temp folder left behind:', tempDir, err instanceof Error ? err.message : err)
+  }
 })
 
 const get = (url: string, cookie?: string) => fetch(`${baseUrl}${url}`, { headers: { 'user-agent': USER_AGENT, ...(cookie ? { cookie } : {}) } })
@@ -127,7 +144,9 @@ test('anonymous visitors get neither the list nor an order', async () => {
 test('staff get the list, newest first, with refund marks and no contact details', async () => {
   const response = await get('/api/admin/orders', staffCookie)
   assert.equal(response.status, 200)
-  const { orders } = await response.json() as { orders: { sessionId: string; status: string; refund: string | null }[] }
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  const { orders, truncated } = await response.json() as { orders: { sessionId: string; status: string; refund: string | null }[]; truncated: boolean }
+  assert.equal(truncated, false)
   assert.deepEqual(orders.map((order) => [order.sessionId, order.status, order.refund]), [
     ['cs_test_pixWaiting0002', 'pending', null],
     [paidOrder.sessionId, 'paid', 'requested'],
@@ -139,10 +158,14 @@ test('staff get the list, newest first, with refund marks and no contact details
 test('staff get one order in full; unknown or malformed numbers are 404', async () => {
   const response = await get(`/api/admin/orders/${paidOrder.sessionId}`, staffCookie)
   assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
   const { order } = await response.json() as { order: Record<string, unknown> }
   assert.equal(order.customerEmail, 'buyer@example.com')
   assert.equal(order.paymentMethod, null, 'no Stripe key here: the method is unknown, not an error')
   assert.deepEqual(order.refundRequest && (order.refundRequest as { details: string }).details, 'Too small')
   assert.equal((await get('/api/admin/orders/cs_test_missing0003', staffCookie)).status, 404)
-  assert.equal((await get('/api/admin/orders/not-an-order', staffCookie)).status, 404)
+  for (const id of ['not-an-order', '__proto__', 'constructor', 'hasOwnProperty']) {
+    assert.equal((await get(`/api/admin/orders/${id}`, staffCookie)).status, 404, id)
+  }
+  assert.equal((await get('/api/admin/refund-requests', staffCookie)).headers.get('cache-control'), 'no-store')
 })

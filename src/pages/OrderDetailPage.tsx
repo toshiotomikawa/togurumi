@@ -124,8 +124,8 @@ function OrderDetailPage() {
               <dt>{t.address}</dt>
               <dd>
                 {addressLines.length
-                  ? addressLines.map((line) => (
-                      <span className="order-detail__line" key={line}>
+                  ? addressLines.map((line, index) => (
+                      <span className="order-detail__line" key={index}>
                         {line}
                       </span>
                     ))

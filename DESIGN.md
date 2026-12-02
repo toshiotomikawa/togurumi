@@ -174,6 +174,8 @@ Two preloaded local variable fonts and one Japanese webfont carry all copy:
 
 Page width caps at 1440px with horizontal gutters of 40px on desktop, 20px at 900px and below, and 16px at 600px and below. The home page flows from a sticky translucent header to a split hero with blended photo tiles, a four-column benefits strip, an eight-column featured grid (four columns at 1280px, two at 600px), a low-stock band, three category tiles, a studio story with video card, three journal cards, reviews, FAQ, and an olive footer. Product pages use a two-column split with a thin text footer.
 
+The staff orders list (`/admin/orders`) is one card per order on a 48px photo, text, status pill, 24px refund symbol and 24px arrow grid with 12px gaps. Under 480px the pill drops below the text and the symbol sits under the arrow, so a row stays one thumb-width tall without side scroll. Customer names start hidden, kept per tab, so a screenshot for social media is safe by default; printing drops the header, footer, toolbar and arrows.
+
 ## Elevation & Depth
 
 Surfaces rely on hairline borders (`#e6d8c4`) and a single soft brown drop shadow (`0 10px 28px -18px` from `#5b3a22` at 40% opacity) on product cards, journal cards, FAQ panels, and cart items. Buttons stay flat except for a subtle olive shadow on pill CTAs.

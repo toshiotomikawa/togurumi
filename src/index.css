@@ -5614,7 +5614,8 @@ a.product-card:hover {
 }
 .order-status {
   border-radius: 999px;
-  padding: 4px 12px;
+  padding: 0 12px;
+  line-height: 24px;
   font-size: var(--text-sm);
   font-weight: 700;
   white-space: nowrap;

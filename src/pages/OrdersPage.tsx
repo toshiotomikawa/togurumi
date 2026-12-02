@@ -1,14 +1,32 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowIcon, EyeIcon, EyeOffIcon } from '../components/AtelierIcons'
+import { EyeIcon, EyeOffIcon } from '../components/AtelierIcons'
+import OrderRows from '../components/OrderRows'
 import RefundSymbol from '../components/RefundSymbol'
 import { useAuth } from '../hooks/useAuth'
 import { useLocale } from '../hooks/useLocale'
 import { useShopProducts } from '../hooks/useShopProducts'
-import { photoProps } from '../lib/images'
-import { OrderRequestError, fetchOrders, itemPhoto, shortOrderNumber, type OrderSummary, type RefundMark } from '../lib/orders'
+import { OrderRequestError, fetchOrders, type OrderSummary, type RefundMark } from '../lib/orders'
 
 const MARKS: Exclude<RefundMark, null>[] = ['requested', 'approved', 'refunded', 'declined']
+const HIDDEN_KEY = 'togurumi-orders-hidden'
+
+// Names start hidden, so a screenshot is safe by default; the choice is kept for this tab only.
+function readHidden() {
+  try {
+    return sessionStorage.getItem(HIDDEN_KEY) !== 'no'
+  } catch {
+    return true
+  }
+}
+
+function saveHidden(hidden: boolean) {
+  try {
+    sessionStorage.setItem(HIDDEN_KEY, hidden ? 'yes' : 'no')
+  } catch {
+    // Storage blocked: the switch still works until the page reloads.
+  }
+}
 
 function OrdersPage() {
   const { locale, messages } = useLocale()
@@ -16,17 +34,20 @@ function OrdersPage() {
   const { logout } = useAuth()
   const { products } = useShopProducts()
   const [orders, setOrders] = useState<OrderSummary[]>([])
+  const [truncated, setTruncated] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  // Hidden mode leaves only what can go on social media: no names, no legend.
-  const [hidden, setHidden] = useState(false)
+  const [hidden, setHidden] = useState(readHidden)
 
   useEffect(() => {
     let cancelled = false
     async function load() {
       try {
         const loaded = await fetchOrders()
-        if (!cancelled) setOrders(loaded)
+        if (!cancelled) {
+          setOrders(loaded.orders)
+          setTruncated(loaded.truncated)
+        }
       } catch (err) {
         if (err instanceof OrderRequestError && err.code === 'unauthorized') {
           await logout()
@@ -49,9 +70,13 @@ function OrdersPage() {
     refunded: t.refundDone,
     declined: t.refundDeclined,
   }
-  const statusLabel = (status: OrderSummary['status']) =>
-    status === 'pending' ? t.statusPending : status === 'failed' ? t.statusFailed : t.statusPaid
-  const toggleLabel = hidden ? t.showCustomers : t.hideCustomers
+
+  function toggleHidden() {
+    setHidden((value) => {
+      saveHidden(!value)
+      return !value
+    })
+  }
 
   return (
     <div className={`page admin-page orders-page${hidden ? ' orders-page--hidden' : ''}`}>
@@ -66,11 +91,11 @@ function OrdersPage() {
           type="button"
           className="button icon-button"
           aria-pressed={hidden}
-          aria-label={toggleLabel}
-          title={toggleLabel}
-          onClick={() => setHidden((value) => !value)}
+          aria-label={t.hideCustomers}
+          title={t.hideCustomers}
+          onClick={toggleHidden}
         >
-          {hidden ? <EyeIcon /> : <EyeOffIcon />}
+          {hidden ? <EyeOffIcon /> : <EyeIcon />}
         </button>
       </div>
 
@@ -85,38 +110,10 @@ function OrdersPage() {
       ) : orders.length === 0 && !error ? (
         <p>{t.empty}</p>
       ) : (
-        <ol className="orders-list">
-          {orders.map((order) => {
-            const photo = itemPhoto(products, order.firstItem)
-            const pieces = order.itemCount === 1 ? t.itemsOne : t.itemsMany.replace('{count}', String(order.itemCount))
-            const status = order.status === 'refunded' ? 'paid' : order.status
-            return (
-              <li key={order.sessionId}>
-                <Link to={`/admin/orders/${encodeURIComponent(order.sessionId)}`} className="card order-row" aria-label={`${t.openOrder} ${shortOrderNumber(order.sessionId)}`}>
-                  {photo ? (
-                    <img className="order-row__photo" {...photoProps(photo, '48px', 240)} alt="" loading="lazy" />
-                  ) : (
-                    <span className="order-row__photo order-row__photo--empty" aria-hidden="true" />
-                  )}
-                  <span className="order-row__main">
-                    {!hidden && order.customerName ? <strong className="order-row__name">{order.customerName}</strong> : null}
-                    <span className="order-row__meta">
-                      <span className="order-row__number">#{shortOrderNumber(order.sessionId)}</span>
-                      <span>{new Date(order.createdAt).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })}</span>
-                      <span>{pieces}</span>
-                    </span>
-                  </span>
-                  <span className={`order-status order-status--${status}`}>{statusLabel(order.status)}</span>
-                  <span className="order-row__mark">
-                    {order.refund ? <RefundSymbol mark={order.refund} label={markLabels[order.refund]} /> : null}
-                  </span>
-                  <ArrowIcon className="order-row__arrow" />
-                </Link>
-              </li>
-            )
-          })}
-        </ol>
+        <OrderRows orders={orders} products={products} locale={locale} t={t} markLabels={markLabels} hidden={hidden} />
       )}
+
+      {truncated && !hidden ? <p>{t.truncated}</p> : null}
 
       {!hidden ? (
         <dl className="orders-legend" aria-label={t.legendTitle}>

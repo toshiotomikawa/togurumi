@@ -60,3 +60,23 @@ export function paymentMethodOf(paymentIntent: Stripe.PaymentIntent): PaymentMet
   }
   return 'other'
 }
+
+/** Staff wait at most this long for Stripe before the page shows a dash. */
+export const PAYMENT_METHOD_TIMEOUT_MS = 4000
+
+type PaymentIntentReader = { paymentIntents: Pick<Stripe.PaymentIntentResource, 'retrieve'> }
+
+/** How an order was paid, or null when Stripe is slow, down or unsure: the rest of the order still loads. */
+export async function loadPaymentMethod(stripe: PaymentIntentReader, paymentIntentId: string): Promise<PaymentMethod> {
+  try {
+    const intent = await stripe.paymentIntents.retrieve(
+      paymentIntentId,
+      { expand: ['latest_charge'] },
+      { timeout: PAYMENT_METHOD_TIMEOUT_MS, maxNetworkRetries: 0 },
+    )
+    return paymentMethodOf(intent)
+  } catch (err) {
+    console.warn('[orders] payment method unavailable:', err instanceof Error ? err.message : err)
+    return null
+  }
+}
