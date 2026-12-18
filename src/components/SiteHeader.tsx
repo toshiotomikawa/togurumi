@@ -192,7 +192,7 @@ function SiteHeader() {
       <div className="site-header__inner">
         <Link to="/" className="site-brand" onClick={closeNav}>
           <span className="site-brand__mark" aria-hidden="true" style={{ maskImage: `url(${yarnBall})`, WebkitMaskImage: `url(${yarnBall})` }} />
-          <img src={logo} alt="Togurumi" className="site-brand__logo" />
+          <img src={logo} alt="Togurumi" className="site-brand__logo" width={441} height={186} />
         </Link>
         <span className="site-header__divider" aria-hidden="true" />
 

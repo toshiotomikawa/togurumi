@@ -55,7 +55,7 @@ function SiteFooter() {
         <div className="site-footer__brand-block">
           <Link to="/" className="site-footer__brand" aria-label="Togurumi">
             <span aria-hidden="true" className="site-footer__mark" style={{ maskImage: `url(${yarnBall})`, WebkitMaskImage: `url(${yarnBall})` }} />
-            <img src={logo} alt="" className="site-footer__logo" />
+            <img src={logo} alt="" className="site-footer__logo" width={441} height={186} />
           </Link>
         </div>
 
