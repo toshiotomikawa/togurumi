@@ -7,6 +7,7 @@ import {
   type FaqContent,
 } from '../faq.js'
 import {
+  assertSiteContentVersion,
   getSiteContentDefaults,
   isSiteContentLocale,
   isSiteContentSection,
@@ -33,17 +34,35 @@ export class PostgresSiteContentStore implements SiteContentStore {
     return { ...getSiteContentDefaults(locale, section), ...(result.rows[0]?.content ?? {}) } as SiteContentValues
   }
 
-  async update(locale: string, section: string, content: unknown): Promise<SiteContentValues> {
+  async update(locale: string, section: string, content: unknown, baseVersion: string | undefined): Promise<SiteContentValues> {
     if (!isSiteContentLocale(locale)) throw new SiteContentError('invalid_locale')
     if (!isSiteContentSection(section)) throw new SiteContentError('invalid_section')
     const next = normalizeSiteContentUpdate(section, content)
 
-    await this.db.query(
-      `INSERT INTO site_content (locale, section, content)
-       VALUES ($1, $2, $3::jsonb)
-       ON CONFLICT (locale, section) DO UPDATE SET content = EXCLUDED.content, updated_at = now()`,
-      [locale, section, JSON.stringify(next)],
+    const result = await this.db.query<ContentRow>(
+      'SELECT content FROM site_content WHERE locale = $1 AND section = $2',
+      [locale, section],
     )
+    const stored = result.rows[0]?.content
+    assertSiteContentVersion({ ...getSiteContentDefaults(locale, section), ...(stored ?? {}) } as SiteContentValues, baseVersion)
+
+    // Written only if the row is still exactly what was checked, so of two saves that started
+    // from the same version, the second finds the row changed and is refused.
+    const written = stored
+      ? await this.db.query(
+        `UPDATE site_content SET content = $3::jsonb, updated_at = now()
+         WHERE locale = $1 AND section = $2 AND content = $4::jsonb
+         RETURNING locale`,
+        [locale, section, JSON.stringify(next), JSON.stringify(stored)],
+      )
+      : await this.db.query(
+        `INSERT INTO site_content (locale, section, content)
+         VALUES ($1, $2, $3::jsonb)
+         ON CONFLICT (locale, section) DO NOTHING
+         RETURNING locale`,
+        [locale, section, JSON.stringify(next)],
+      )
+    if (written.rows.length === 0) throw new SiteContentError('content_changed')
     return next
   }
 }

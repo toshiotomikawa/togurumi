@@ -468,6 +468,8 @@ export type Messages = {
     saveSuccess: string
     saveError: string
     draftRestored: string
+    draftConflict: string
+    loadFailed: string
     fields: {
       eyebrow: string
       title: string
@@ -1005,6 +1007,8 @@ const enUS: Messages = {
     saveSuccess: 'Changes saved.',
     saveError: 'Could not save the changes.',
     draftRestored: 'Unsaved draft restored from your last session.',
+    draftConflict: 'The published text has changed or could not be checked, so this draft cannot be saved. Copy it or discard it.',
+    loadFailed: 'The text could not be loaded, so it cannot be edited right now.',
     fields: {
       eyebrow: 'Eyebrow',
       title: 'Title',
@@ -1542,6 +1546,8 @@ const ptBR: Messages = {
     saveSuccess: 'Alterações salvas.',
     saveError: 'Não foi possível salvar as alterações.',
     draftRestored: 'Rascunho não salvo restaurado da última sessão.',
+    draftConflict: 'O texto publicado mudou ou não pôde ser conferido, então este rascunho não pode ser salvo. Copie ou descarte.',
+    loadFailed: 'Não foi possível carregar o texto, então ele não pode ser editado agora.',
     fields: {
       eyebrow: 'Categoria',
       title: 'Título',
@@ -2079,6 +2085,8 @@ const esES: Messages = {
     saveSuccess: 'Cambios guardados.',
     saveError: 'No se pudieron guardar los cambios.',
     draftRestored: 'Borrador sin guardar restaurado de la última sesión.',
+    draftConflict: 'El texto publicado cambió o no se pudo comprobar, así que este borrador no se puede guardar. Cópialo o descártalo.',
+    loadFailed: 'No se pudo cargar el texto, así que no se puede editar ahora.',
     fields: {
       eyebrow: 'Categoría',
       title: 'Título',

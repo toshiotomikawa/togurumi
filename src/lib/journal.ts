@@ -1,4 +1,5 @@
 import type { SupportedLocale } from './i18n'
+import { drawnPosts, readShellSeed } from './shellSeed'
 
 export type JournalPost = {
   id: string
@@ -15,6 +16,8 @@ export type JournalPost = {
 
 const CACHE_PREFIX = 'togurumi-journal-v1:'
 const memoryCache = new Map<string, unknown>()
+/** Keys loaded from the API on this visit, as opposed to read back from browser storage. */
+const loadedKeys = new Set<string>()
 
 function readCache<T>(key: string): T | undefined {
   if (memoryCache.has(key)) return memoryCache.get(key) as T
@@ -31,6 +34,7 @@ function readCache<T>(key: string): T | undefined {
 
 function writeCache(key: string, value: unknown) {
   memoryCache.set(key, value)
+  loadedKeys.add(key)
   try {
     localStorage.setItem(CACHE_PREFIX + key, JSON.stringify(value))
   } catch {
@@ -40,6 +44,7 @@ function writeCache(key: string, value: unknown) {
 
 function dropCache(key: string) {
   memoryCache.delete(key)
+  loadedKeys.delete(key)
   try {
     localStorage.removeItem(CACHE_PREFIX + key)
   } catch {
@@ -54,9 +59,21 @@ const FRESH_MS = 30_000
 
 const postKey = (slug: string, locale: SupportedLocale) => `post:${locale}:${slug}`
 
-/** The last public list seen on this device, shown at once while a fresh copy loads. */
+/**
+ * The last public list seen, shown at once while a fresh copy loads. Until a list loads on this
+ * visit, a page with the list drawn in starts from that drawing, so the app shows what is already
+ * on screen; elsewhere the list saved on this device comes first, then the build's copy.
+ */
 export function readCachedJournalPosts(locale: SupportedLocale, author?: string) {
-  return readCache<JournalPost[]>(postsKey(locale, author))
+  const key = postsKey(locale, author)
+  if (loadedKeys.has(key)) return memoryCache.get(key) as JournalPost[]
+  return readDrawnJournalPosts(locale, author) ?? readCache<JournalPost[]>(key) ?? (author ? undefined : readShellSeed()?.posts?.[locale])
+}
+
+/** The unfiltered list as this page's drawing shows it, while no list has loaded on this visit. */
+export function readDrawnJournalPosts(locale: SupportedLocale, author?: string) {
+  if (author || loadedKeys.has(postsKey(locale, author))) return undefined
+  return drawnPosts(locale)
 }
 
 export function readCachedJournalPost(slug: string, locale: SupportedLocale) {

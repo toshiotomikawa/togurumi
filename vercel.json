@@ -28,6 +28,18 @@
       "destination": "/shop.html"
     },
     {
+      "source": "/journal",
+      "destination": "/journal.html"
+    },
+    {
+      "source": "/contact",
+      "destination": "/contact.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/privacy.html"
+    },
+    {
       "source": "/:path((?!api/|assets/|.*\\.).*)",
       "destination": "/app.html"
     }

@@ -5,8 +5,10 @@ import {
   fetchJournalPosts,
   readCachedJournalPost,
   readCachedJournalPosts,
+  readDrawnJournalPosts,
   type JournalPost,
 } from '../lib/journal'
+import { markDrawingStale, sameData } from '../lib/shellSeed'
 
 export function useJournalPosts(locale: SupportedLocale, author?: string, includeArchived = false, managerKey?: string) {
   const requestKey = `${locale}\u0000${author ?? ''}\u0000${includeArchived}\u0000${managerKey ?? ''}`
@@ -25,8 +27,15 @@ export function useJournalPosts(locale: SupportedLocale, author?: string, includ
 
   useEffect(() => {
     let cancelled = false
+    // A visitor reading the list the build drew keeps it, so nothing moves while reading; the live
+    // list is saved for the next view, and a drawing found out of date is skipped from then on.
+    const drawn = includeArchived ? undefined : readDrawnJournalPosts(locale, author)
     void fetchJournalPosts(locale, author, includeArchived)
-      .then((posts) => { if (!cancelled) setResult({ key: requestKey, posts, error: false }) })
+      .then((posts) => {
+        if (cancelled) return
+        if (drawn && !sameData(drawn, posts)) markDrawingStale()
+        setResult({ key: requestKey, posts: drawn ?? posts, error: false })
+      })
       .catch(() => {
         if (cancelled) return
         const cached = readCachedJournalPosts(locale, author)

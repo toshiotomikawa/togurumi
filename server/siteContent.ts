@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { getMessages } from '../src/i18n/messages.js'
@@ -15,7 +16,7 @@ type SiteContentDatabase = Record<SiteContentLocale, SiteContent>
 const contentPath = path.resolve('content', 'site-content.json')
 
 export class SiteContentError extends Error {
-  constructor(public code: 'invalid_locale' | 'invalid_section' | 'invalid_content') {
+  constructor(public code: 'invalid_locale' | 'invalid_section' | 'invalid_content' | 'content_changed') {
     super(code)
   }
 }
@@ -55,6 +56,19 @@ const DEFAULTS: SiteContentDatabase = {
   'en-US': buildDefaults('en-US'),
   'pt-BR': buildDefaults('pt-BR'),
   'es-ES': buildDefaults('es-ES'),
+}
+
+/**
+ * Names one published version of a section: editors read it with the text and send it back with
+ * a save, which is refused when the text has changed since (or the save names no version).
+ */
+export function siteContentVersion(values: SiteContentValues): string {
+  const ordered = Object.keys(values).sort().map((key) => [key, values[key]])
+  return createHash('sha256').update(JSON.stringify(ordered)).digest('hex').slice(0, 16)
+}
+
+export function assertSiteContentVersion(current: SiteContentValues, baseVersion: string | undefined) {
+  if (!baseVersion || baseVersion !== siteContentVersion(current)) throw new SiteContentError('content_changed')
 }
 
 export function getSiteContentDefaults(locale: SiteContentLocale, section: SiteContentSection): SiteContentValues {
@@ -107,14 +121,22 @@ export async function getSiteContentSection(locale: string, section: string): Pr
   return db[locale][section]
 }
 
-export async function updateSiteContentSection(locale: string, section: string, content: unknown): Promise<SiteContentValues> {
+// Saves run one at a time, so two saves from the same version cannot both pass the check.
+let saving: Promise<unknown> = Promise.resolve()
+
+export async function updateSiteContentSection(locale: string, section: string, content: unknown, baseVersion?: string): Promise<SiteContentValues> {
   if (!isSiteContentLocale(locale)) throw new SiteContentError('invalid_locale')
   if (!isSiteContentSection(section)) throw new SiteContentError('invalid_section')
 
   const next = normalizeSiteContentUpdate(section, content)
 
-  const db = await loadDb()
-  db[locale][section] = next
-  await writeDb(db)
-  return next
+  const run = saving.then(async () => {
+    const db = await loadDb()
+    assertSiteContentVersion(db[locale][section], baseVersion)
+    db[locale][section] = next
+    await writeDb(db)
+    return next
+  })
+  saving = run.catch(() => {})
+  return run
 }

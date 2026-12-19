@@ -28,7 +28,8 @@ export interface ReviewStore {
 
 export interface SiteContentStore {
   get(locale: string, section: string): Promise<SiteContentValues>
-  update(locale: string, section: string, content: unknown): Promise<SiteContentValues>
+  /** Refused with SiteContentError('content_changed') unless baseVersion names the current text. */
+  update(locale: string, section: string, content: unknown, baseVersion: string | undefined): Promise<SiteContentValues>
 }
 
 export interface FaqStore {

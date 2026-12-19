@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { buildAllowedOrigins, originAllowed } from './authSession.js'
 import app from './index.js'
 import { validateRuntimeEnvironment } from './runtimeConfig.js'
+import { siteContentVersion } from './siteContent.js'
 
 const productionEnvironment = {
   NODE_ENV: 'production',
@@ -131,6 +132,9 @@ test('the exported app serves the existing API routes', async () => {
     const response = await fetch(`http://127.0.0.1:${address.port}/api/auth/config`)
     assert.equal(response.status, 200)
     assert.deepEqual(Object.keys(await response.json()), ['google'])
+    const content = await fetch(`http://127.0.0.1:${address.port}/api/content/en-US/about`)
+    const body = await content.json() as { content: Record<string, string>; version: string }
+    assert.equal(body.version, siteContentVersion(body.content), 'reads carry the version that a save must start from')
   } finally {
     await new Promise<void>((resolve, reject) => {
       server.close((error) => error ? reject(error) : resolve())
@@ -146,6 +150,9 @@ test('Vercel routes API requests before the SPA fallback', () => {
     { source: '/api/:path*', destination: '/api' },
     { source: '/', destination: '/index.html' },
     { source: '/shop', destination: '/shop.html' },
+    { source: '/journal', destination: '/journal.html' },
+    { source: '/contact', destination: '/contact.html' },
+    { source: '/privacy', destination: '/privacy.html' },
     { source: '/:path((?!api/|assets/|.*\\.).*)', destination: '/app.html' },
   ])
 })

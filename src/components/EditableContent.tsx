@@ -39,11 +39,13 @@ export function EditField({
   label,
   value,
   multiline,
+  readOnly,
   onChange,
 }: {
   label: string
   value: string
   multiline?: boolean
+  readOnly?: boolean
   onChange: (value: string) => void
 }) {
   return (
@@ -53,13 +55,14 @@ export function EditField({
         <textarea
           rows={4}
           value={value}
+          readOnly={readOnly}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter') event.stopPropagation()
           }}
         />
       ) : (
-        <input type="text" value={value} onChange={(event) => onChange(event.target.value)} />
+        <input type="text" value={value} readOnly={readOnly} onChange={(event) => onChange(event.target.value)} />
       )}
     </label>
   )
@@ -68,10 +71,28 @@ export function EditField({
 export function EditFeedback({ feedback }: { feedback: EditableFeedback | null }) {
   if (!feedback) return null
 
-  return (
+  const message = (
     <p className={`editor-feedback editor-feedback--${feedback.kind}`} role="status">
       {feedback.text}
     </p>
+  )
+  if (feedback.draft === undefined) return message
+
+  // A kept draft that can no longer be saved: its text to copy, and a way to discard it.
+  return (
+    <>
+      {message}
+      <div className="content-editor__fields">
+        <div className="form-field">
+          <textarea rows={4} value={feedback.draft} readOnly aria-label={feedback.text} onFocus={(event) => event.target.select()} />
+        </div>
+      </div>
+      <div className="content-editor__actions">
+        <button type="button" className="button" onClick={feedback.onDiscard}>
+          {feedback.discardLabel}
+        </button>
+      </div>
+    </>
   )
 }
 

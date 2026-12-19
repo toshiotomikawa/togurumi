@@ -71,17 +71,20 @@ function JournalPage() {
             <EditField
               label={messages.contentEditor.fields.eyebrow}
               value={editor.draft.eyebrow}
+              readOnly={editor.saving}
               onChange={(value) => editor.updateField('eyebrow', value)}
             />
             <EditField
               label={messages.contentEditor.fields.title}
               value={editor.draft.title}
+              readOnly={editor.saving}
               onChange={(value) => editor.updateField('title', value)}
             />
             <EditField
               label={messages.contentEditor.fields.intro}
               value={editor.draft.intro}
               multiline
+              readOnly={editor.saving}
               onChange={(value) => editor.updateField('intro', value)}
             />
           </div>

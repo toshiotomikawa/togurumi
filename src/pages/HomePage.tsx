@@ -177,7 +177,7 @@ function HomePage() {
     <div className={`atelier-home${editor.pendingClass}`}>
       {editor.editing && editor.draft ? <section className="atelier-editor atelier-wrap">
         <div className="content-editor__fields">
-          {fields.map(field => <EditField key={field} label={messages.contentEditor.fields[field]} value={editor.draft![field]} multiline={multiline.has(field)} onChange={(value) => editor.updateField(field, value)} />)}
+          {fields.map(field => <EditField key={field} label={messages.contentEditor.fields[field]} value={editor.draft![field]} multiline={multiline.has(field)} readOnly={editor.saving} onChange={(value) => editor.updateField(field, value)} />)}
         </div>
       </section> : <HomeHero pieces={heroPieces} content={editor.content} busy={!loaded} />}
 

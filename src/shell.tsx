@@ -1,8 +1,9 @@
 /* eslint-disable react-refresh/only-export-components -- a build-time entry, never loaded by the dev server */
 /**
  * Build-time entry (see build/bakeShell.mjs): draws the header and the opening of the home and
- * shop pages with the real components, so the HTML shows them before the app has loaded.
- * The app then renders the same markup from the same data and takes over.
+ * shop pages, and the whole journal, contact and privacy pages, with the real components, so the
+ * HTML shows them before the app has loaded. The app then renders the same markup from the same
+ * data and takes over.
  */
 import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom'
@@ -14,10 +15,17 @@ import { LocaleContext } from './context/locale'
 import { getMessages } from './i18n/messages'
 import { readShellSeed } from './lib/shellSeed'
 import type { SupportedLocale } from './lib/i18n'
+import ContactPage from './pages/ContactPage'
 import { HomeHero } from './pages/HomePage'
+import JournalPage from './pages/JournalPage'
+import PrivacyPolicyPage from './pages/PrivacyPolicyPage'
 import { ShopHero } from './pages/ShopPage'
 
-export function renderShell(page: 'home' | 'shop', locale: SupportedLocale): string {
+export type ShellPage = 'home' | 'shop' | 'journal' | 'contact' | 'privacy'
+
+const PATHS: Record<ShellPage, string> = { home: '/', shop: '/shop', journal: '/journal', contact: '/contact', privacy: '/privacy' }
+
+export function renderShell(page: ShellPage, locale: SupportedLocale): string {
   const seed = readShellSeed()
   const messages = getMessages(locale)
   const home = { ...messages.home, ...seed?.content[locale]?.home }
@@ -27,13 +35,15 @@ export function renderShell(page: 'home' | 'shop', locale: SupportedLocale): str
       <ThemeProvider>
         <AuthProvider>
           <CartProvider>
-            <StaticRouter location={page === 'home' ? '/' : '/shop'}>
+            <StaticRouter location={PATHS[page]}>
               <a className="skip-link" href="#main-content">{messages.nav.skipToContent}</a>
               <SiteHeader />
               <main id="main-content" className="site-main" tabIndex={-1}>
-                {page === 'home'
-                  ? <div className="atelier-home"><HomeHero pieces={seed?.pieces ?? []} content={home} busy /></div>
-                  : <div className="page page--shop"><ShopHero content={shop} cover={seed?.cover} loaded={false} /></div>}
+                {page === 'home' ? <div className="atelier-home"><HomeHero pieces={seed?.pieces ?? []} content={home} busy /></div>
+                  : page === 'shop' ? <div className="page page--shop"><ShopHero content={shop} cover={seed?.cover} loaded={false} /></div>
+                  : page === 'journal' ? <JournalPage />
+                  : page === 'contact' ? <ContactPage />
+                  : <PrivacyPolicyPage />}
               </main>
             </StaticRouter>
           </CartProvider>

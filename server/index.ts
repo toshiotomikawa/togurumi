@@ -25,7 +25,8 @@ import {
 } from './journal.js'
 import { FaqError } from './faq.js'
 import { ReviewError } from './reviews.js'
-import { SiteContentError } from './siteContent.js'
+import { rebuildAfterSuccess } from './rebuild.js'
+import { SiteContentError, siteContentVersion } from './siteContent.js'
 import { createRuntimeSessionStore } from './persistence/sessionStore.js'
 import { createRuntimeRateLimitStore } from './persistence/rateLimitStore.js'
 import { createRuntimeReviewStore } from './persistence/reviewStore.js'
@@ -420,7 +421,7 @@ app.get<{ id: string }>('/api/journal/:id', requireAuth, async (req, res) => {
   res.json({ post })
 })
 
-app.post('/api/journal', requireAuth, async (req, res) => {
+app.post('/api/journal', requireAuth, rebuildAfterSuccess, async (req, res) => {
   try {
     const post = await journalStore.create(parseJournalInput(req.body))
     res.status(201).json({ post })
@@ -433,7 +434,7 @@ app.post('/api/journal', requireAuth, async (req, res) => {
   }
 })
 
-app.put<{ id: string }>('/api/journal/:id', requireAuth, async (req, res) => {
+app.put<{ id: string }>('/api/journal/:id', requireAuth, rebuildAfterSuccess, async (req, res) => {
   try {
     const post = await journalStore.update(req.params.id, parseJournalInput(req.body))
     res.json({ post })
@@ -447,7 +448,7 @@ app.put<{ id: string }>('/api/journal/:id', requireAuth, async (req, res) => {
   }
 })
 
-app.delete<{ id: string }>('/api/journal/:id', requireAuth, async (req, res) => {
+app.delete<{ id: string }>('/api/journal/:id', requireAuth, rebuildAfterSuccess, async (req, res) => {
   const ok = await journalStore.delete(req.params.id)
   if (!ok) {
     res.status(404).json({ error: 'not_found' })
@@ -456,7 +457,7 @@ app.delete<{ id: string }>('/api/journal/:id', requireAuth, async (req, res) => 
   res.json({ ok: true })
 })
 
-app.patch<{ id: string }>('/api/journal/:id/archive', requireAuth, async (req, res) => {
+app.patch<{ id: string }>('/api/journal/:id/archive', requireAuth, rebuildAfterSuccess, async (req, res) => {
   try {
     const archived = Boolean((req.body as Record<string, unknown> | null)?.archived)
     const post = await journalStore.setArchived(req.params.id, archived)
@@ -934,7 +935,7 @@ app.put<{ locale: string }>('/api/faq/:locale', requireAuth, async (req, res) =>
 app.get('/api/content/:locale/:section', async (req, res) => {
   try {
     const content = await siteContentStore.get(req.params.locale, req.params.section)
-    res.json({ content })
+    res.json({ content, version: siteContentVersion(content) })
   } catch (err) {
     if (err instanceof SiteContentError) {
       res.status(400).json({ error: err.code })
@@ -944,13 +945,16 @@ app.get('/api/content/:locale/:section', async (req, res) => {
   }
 })
 
-app.put<{ locale: string; section: string }>('/api/content/:locale/:section', requireAuth, async (req, res) => {
+// A save names the version it started from in If-Match; one that started from an older version
+// (or names none) is refused with 409, so it never replaces text another editor saved.
+app.put<{ locale: string; section: string }>('/api/content/:locale/:section', requireAuth, rebuildAfterSuccess, async (req, res) => {
   try {
-    const content = await siteContentStore.update(req.params.locale, req.params.section, req.body)
-    res.json({ content })
+    const baseVersion = req.get('If-Match')?.replace(/^(W\/)?"(.*)"$/, '$2') || undefined
+    const content = await siteContentStore.update(req.params.locale, req.params.section, req.body, baseVersion)
+    res.json({ content, version: siteContentVersion(content) })
   } catch (err) {
     if (err instanceof SiteContentError) {
-      res.status(400).json({ error: err.code })
+      res.status(err.code === 'content_changed' ? 409 : 400).json({ error: err.code })
       return
     }
     throw err

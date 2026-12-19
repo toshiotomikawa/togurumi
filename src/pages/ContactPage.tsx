@@ -1,5 +1,5 @@
 import { EditActions, EditFeedback, EditField, Paragraphs } from '../components/EditableContent'
-import { useEditableContent } from '../hooks/useEditableContent'
+import { saveAll, useEditableContent } from '../hooks/useEditableContent'
 import { useLocale } from '../hooks/useLocale'
 import { TOGURUMI_EMAIL, TOGURUMI_INSTAGRAM, TOGURUMI_INSTAGRAM_DM, TOGURUMI_YOUTUBE } from '../lib/togurumi'
 
@@ -76,7 +76,8 @@ function ContactPage() {
   const editing = about.editing || contact.editing
   const saving = about.saving || contact.saving
   const canEdit = about.canEdit
-  const feedback = about.feedback ?? contact.feedback
+  // A refused save or an error in either section is shown before a success in the other.
+  const feedback = [about.feedback, contact.feedback].find((item) => item?.kind === 'error') ?? about.feedback ?? contact.feedback
   const contactMethods = [
     {
       id: 'instagram',
@@ -117,9 +118,9 @@ function ContactPage() {
     contact.cancelEditing()
   }
 
-  async function save() {
-    await about.save(messages.contentEditor)
-    await contact.save(messages.contentEditor)
+  // Both sections end their waiting edits at once, before either request goes out.
+  function save() {
+    return saveAll([about, contact], messages.contentEditor)
   }
 
   return (
@@ -130,17 +131,20 @@ function ContactPage() {
             <EditField
               label={messages.contentEditor.fields.eyebrow}
               value={about.draft.eyebrow}
+              readOnly={about.saving}
               onChange={(value) => about.updateField('eyebrow', value)}
             />
             <EditField
               label={messages.contentEditor.fields.title}
               value={about.draft.title}
+              readOnly={about.saving}
               onChange={(value) => about.updateField('title', value)}
             />
             <EditField
               label={messages.contentEditor.fields.intro}
               value={about.draft.intro}
               multiline
+              readOnly={about.saving}
               onChange={(value) => about.updateField('intro', value)}
             />
           </div>
@@ -177,12 +181,14 @@ function ContactPage() {
               <EditField
                 label={messages.contentEditor.fields.storyHeading}
                 value={about.draft.storyHeading}
+                readOnly={about.saving}
                 onChange={(value) => about.updateField('storyHeading', value)}
               />
               <EditField
                 label={messages.contentEditor.fields.storyBody}
                 value={about.draft.storyBody}
                 multiline
+                readOnly={about.saving}
                 onChange={(value) => about.updateField('storyBody', value)}
               />
             </div>
@@ -202,12 +208,14 @@ function ContactPage() {
               <EditField
                 label={messages.contentEditor.fields.whyHeading}
                 value={about.draft.whyHeading}
+                readOnly={about.saving}
                 onChange={(value) => about.updateField('whyHeading', value)}
               />
               <EditField
                 label={messages.contentEditor.fields.whyBody}
                 value={about.draft.whyBody}
                 multiline
+                readOnly={about.saving}
                 onChange={(value) => about.updateField('whyBody', value)}
               />
             </div>
@@ -227,12 +235,14 @@ function ContactPage() {
               <EditField
                 label={messages.contentEditor.fields.nameHeading}
                 value={about.draft.nameHeading}
+                readOnly={about.saving}
                 onChange={(value) => about.updateField('nameHeading', value)}
               />
               <EditField
                 label={messages.contentEditor.fields.nameBody}
                 value={about.draft.nameBody}
                 multiline
+                readOnly={about.saving}
                 onChange={(value) => about.updateField('nameBody', value)}
               />
             </div>
@@ -256,38 +266,45 @@ function ContactPage() {
             <EditField
               label={messages.contentEditor.fields.title}
               value={contact.draft.title}
+              readOnly={contact.saving}
               onChange={(value) => contact.updateField('title', value)}
             />
             <EditField
               label={messages.contentEditor.fields.intro}
               value={contact.draft.intro}
               multiline
+              readOnly={contact.saving}
               onChange={(value) => contact.updateField('intro', value)}
             />
             <EditField
               label={messages.contentEditor.fields.instagram}
               value={contact.draft.instagram}
+              readOnly={contact.saving}
               onChange={(value) => contact.updateField('instagram', value)}
             />
             <EditField
               label={messages.contentEditor.fields.youtube}
               value={contact.draft.youtube}
+              readOnly={contact.saving}
               onChange={(value) => contact.updateField('youtube', value)}
             />
             <EditField
               label={messages.contentEditor.fields.email}
               value={contact.draft.email}
+              readOnly={contact.saving}
               onChange={(value) => contact.updateField('email', value)}
             />
             <EditField
               label={messages.contentEditor.fields.commissions}
               value={contact.draft.commissions}
+              readOnly={contact.saving}
               onChange={(value) => contact.updateField('commissions', value)}
             />
             <EditField
               label={messages.contentEditor.fields.commissionsBody}
               value={contact.draft.commissionsBody}
               multiline
+              readOnly={contact.saving}
               onChange={(value) => contact.updateField('commissionsBody', value)}
             />
           </div>

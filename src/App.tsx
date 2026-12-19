@@ -4,6 +4,7 @@ import BackToTop from './components/BackToTop'
 import ProtectedRoute from './components/ProtectedRoute'
 import SiteFooter from './components/SiteFooter'
 import SiteHeader from './components/SiteHeader'
+import { ContactPage, JournalPage, PrivacyPolicyPage } from './bakedPages'
 import { useLocale } from './hooks/useLocale'
 import { preloadShopProducts } from './hooks/useShopProducts'
 import { preloadJournal } from './lib/journal'
@@ -11,16 +12,14 @@ import HomePage from './pages/HomePage'
 import ShopPage from './pages/ShopPage'
 
 // The home and shop pages, where most visits start, come with the app; every other page loads
-// when first opened, and staff pages never reach shoppers at all.
+// when first opened (journal, contact and privacy through src/bakedPages.ts), and staff pages
+// never reach shoppers at all.
 const CartPage = lazy(() => import('./pages/CartPage'))
 const CheckoutCancelPage = lazy(() => import('./pages/CheckoutCancelPage'))
 const CheckoutSuccessPage = lazy(() => import('./pages/CheckoutSuccessPage'))
-const ContactPage = lazy(() => import('./pages/ContactPage'))
-const JournalPage = lazy(() => import('./pages/JournalPage'))
 const JournalPostPage = lazy(() => import('./pages/JournalPostPage'))
 const LoginPage = lazy(() => import('./pages/LoginPage'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
-const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage'))
 const ProductPage = lazy(() => import('./pages/ProductPage'))
 const RefundPage = lazy(() => import('./pages/RefundPage'))
 const SearchPage = lazy(() => import('./pages/SearchPage'))
