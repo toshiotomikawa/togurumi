@@ -75,6 +75,7 @@ a, button, input, textarea, select, summary { -webkit-tap-highlight-color: trans
 .product-card__stock { color: var(--v5-green); font-size: var(--text-sm); }
 .product-card__stock--out { color: var(--text); }
 .product-card--sold-out .product-card__image { filter: none; opacity: .85; }
+.product-card--sold-out .product-card__image--placeholder { opacity: 1; }
 .shop-hero--photographic { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, .6fr); gap: 48px; align-items: center; }
 .shop-hero__photo { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 50% 50% 16px 16px; }
 .shop-hero__photo--pending { background: var(--v6-cream-2); }
